@@ -844,7 +844,7 @@ export function registerMovementModeTests(quench) {
                         await token1.update({ movementAction: "FLIGHT" });
                         await movementPropagationSettled();
 
-                        assert.equal(baseActor.getFlag("hero6efoundryvttv2", "activeMovement"), undefined);
+                        assert.equal(foundry.utils.getProperty(baseActor, activeMovementFlag()), undefined);
                         assert.equal(token2._source.movementAction, "RUNNING");
                         assert.equal(tokenMovementKey(token2), "running");
                     });

@@ -1377,7 +1377,7 @@ async function removePlaceholderWeaponItem(actor) {
 
 // V13 requires scopes on all flags. Scoped flags work just fine in V12.
 // While not absolutely necessasry, we will move all unscoped flags
-// into the game.system.id (typically 'hero6efoundryvttv2') scope so any ongoing effects/statuses/movementState/etc don't get lost.
+// into the game.system.id scope so any ongoing effects/statuses/movementState/etc don't get lost.
 async function flagScopes(actor) {
     try {
         if (!actor) return false;

@@ -49,7 +49,7 @@ export function movementActionForMode(movementKey) {
  * Computed lazily. `game.system.id` does not exist when this module is first evaluated, so a top-level
  * constant built from it throws and takes the whole module down with it.
  *
- * @returns {string} A Foundry property path, for example `"flags.hero6efoundryvttv2.activeMovement"`.
+ * @returns {string} A Foundry property path built from the running system id.
  */
 export function activeMovementFlag() {
     return `flags.${game.system.id}.activeMovement`;
