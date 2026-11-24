@@ -1877,6 +1877,15 @@ export class HeroActorCharacteristic extends foundry.abstract.DataModel {
         return cost;
     }
 
+    /**
+     * Report the active points paid for this characteristic.
+     *
+     * @returns {number} Active points for this characteristic.
+     */
+    get activePoints() {
+        return this.realCost;
+    }
+
     get roll() {
         if (this.baseInfo?.behaviors.includes("success")) {
             // Override for automaton/EGO

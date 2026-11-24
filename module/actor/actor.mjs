@@ -3491,14 +3491,12 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
         const powers = getCharacteristicInfoArrayForActor(this);
         for (const powerInfo of powers) {
-            characterPointCost += parseFloat(this.getCharacteristic(powerInfo.key)?.realCost || 0);
-            activePoints += parseFloat(this.getCharacteristic(powerInfo.key)?.activePoints || 0);
+            const characteristic = this.getCharacteristic(powerInfo.key);
+            characterPointCost += parseFloat(characteristic?.realCost || 0);
+            activePoints += parseFloat(characteristic?.activePoints || 0);
         }
         pointsDetail.characteristics = characterPointCost;
-        activePointsDetail.characteristics = characterPointCost;
-
-        // ActivePoints are the same a RealCosts for base CHARACTERISTICS
-        activePoints = characterPointCost;
+        activePointsDetail.characteristics = activePoints;
 
         // Add in costs for items
         for (const item of this.items.filter(
