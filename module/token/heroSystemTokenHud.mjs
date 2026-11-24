@@ -149,7 +149,7 @@ function ftlMaxNonCombatDistanceMeters(token) {
     // FTL is given movement per year - not per phase. Convert to per phase based on speed.
     const lightYearsPerYear = ftlLevelsToLightYearsPerYear(ftlLevels);
     const metersPerTurn = (metersPerLightYear * lightYearsPerYear) / turnsPerGregorianYear;
-    const speed = parseInt(token.actor?.getCharacteristic("spd")?.value || 0);
+    const speed = token.actor?.getCharacteristic("spd")?.value || 0;
 
     return metersPerTurn / speed;
 }

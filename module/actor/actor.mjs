@@ -1312,19 +1312,11 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     sizeDetails(size) {
         // An explicit size of 0 is a valid override; only fall back to the actor when no usable size is given.
         const overrideSize = parseInt(size);
-        let _size = Math.max(
-            0,
-            Number.isNaN(overrideSize) ? parseInt(this.getCharacteristic("size")?.value || 0) : overrideSize,
-        );
+        let _size = Math.max(0, Number.isNaN(overrideSize) ? this.getCharacteristic("size")?.value || 0 : overrideSize);
         if (this.type === "base2") {
             _size =
                 6 +
-                Math.max(
-                    0,
-                    Number.isNaN(overrideSize)
-                        ? parseInt(this.getCharacteristic("basesize")?.value || 0)
-                        : overrideSize,
-                );
+                Math.max(0, Number.isNaN(overrideSize) ? this.getCharacteristic("basesize")?.value || 0 : overrideSize);
         }
 
         const values =
@@ -1846,7 +1838,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         // }
 
         // No speed?
-        if (parseInt(this.getCharacteristic("spd")?.value || 0) < 1) {
+        if ((this.getCharacteristic("spd")?.value || 0) < 1) {
             if (uiNotice) badStatus.push("SPD1");
             result = false;
         }
@@ -3459,7 +3451,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         // TODO: This only handles the generic rules, should include telescopic vision, etc.
         if (this.hasCharacteristic("INT")) {
             //9 + (INT/5)
-            const perRoll = 9 + roundFavorPlayerAwayFromZero(parseInt(this.getCharacteristic("int").value) / 5);
+            const perRoll = 9 + roundFavorPlayerAwayFromZero(this.getCharacteristic("int").value / 5);
             const pwr = perRoll / 2 + 2;
             visionMaximumDistanceInMeters = Math.floor(Math.max(visionMaximumDistanceInMeters, Math.pow(2, pwr)));
         }
@@ -3492,8 +3484,8 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         const powers = getCharacteristicInfoArrayForActor(this);
         for (const powerInfo of powers) {
             const characteristic = this.getCharacteristic(powerInfo.key);
-            characterPointCost += parseFloat(characteristic?.realCost || 0);
-            activePoints += parseFloat(characteristic?.activePoints || 0);
+            characterPointCost += characteristic?.realCost || 0;
+            activePoints += characteristic?.activePoints || 0;
         }
         pointsDetail.characteristics = characterPointCost;
         activePointsDetail.characteristics = activePoints;

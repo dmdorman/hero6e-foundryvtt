@@ -1059,7 +1059,7 @@ async function doSingleTargetActionToHit(action, options) {
     // Gestures Limitation.
     // Not all token types (base) will have STR
     if (actor && actor.hasCharacteristic("STR") && (item.system.usesStrength || item.findModsByXmlid("GESTURES"))) {
-        if (parseInt(actor.getCharacteristic("str").value) <= 0) {
+        if (actor.getCharacteristic("str").value <= 0) {
             if (
                 !(await doCharacteristicRollCheck(
                     actor,
@@ -1080,7 +1080,7 @@ async function doSingleTargetActionToHit(action, options) {
     // offensive action, or to remain in the face of anything even
     // remotely threatening.
     // Not all token types (base) will have PRE
-    if (actor && actor.hasCharacteristic("PRE") && parseInt(actor.getCharacteristic("pre").value) <= 0) {
+    if (actor && actor.hasCharacteristic("PRE") && actor.getCharacteristic("pre").value <= 0) {
         if (
             !(await doCharacteristicRollCheck(
                 actor,
@@ -1195,7 +1195,7 @@ async function doSingleTargetActionToHit(action, options) {
     const strMinimumModifier = item.effectiveAttackItem.findModsByXmlid("STRMINIMUM");
     if (strMinimumModifier) {
         const strMinimumValue = calculateStrengthMinimumForItem(item.effectiveAttackItem, strMinimumModifier);
-        const extraStr = Math.max(0, parseInt(actor.getCharacteristic("str").value)) - strMinimumValue;
+        const extraStr = Math.max(0, actor.getCharacteristic("str").value) - strMinimumValue;
         if (extraStr < 0) {
             attackHeroRoller.addNumber(Math.floor(extraStr / 5), strMinimumModifier.ALIAS);
         }
@@ -3013,6 +3013,17 @@ export async function _onRollMindScan(event) {
         return;
     }
 
+    if (token && !token.actor) {
+        await ui.notifications.error(`${token.name} has no actor, so ${item.name} cannot scan them.`);
+        return;
+    }
+
+    // A target with no EGO cannot be scanned. Stop before the card offers the EGO roll.
+    if (token && !token.actor.hasCharacteristic("EGO")) {
+        await ui.notifications.warn(`${token.name} has no EGO, so ${item.name} cannot scan them.`);
+        return;
+    }
+
     const data = {
         targetTokenId: toHitData.target,
         targetName: token?.name,
@@ -3050,12 +3061,22 @@ export async function _onRollMindScanEffectRoll(event) {
     const token = game.scenes
         .find((s) => s.tokens.find((t) => t.id === toHitData.target))
         ?.tokens.find((t) => t.id === toHitData.target);
-    if (!token) {
+    if (!token || !token.actor) {
         return ui.notifications.error(`Token details are no longer available.`);
     }
 
-    const targetsEgo = parseInt(token.actor.getCharacteristic("ego")?.value);
+    const targetActor = token.actor;
+    if (!targetActor) {
+        return ui.notifications.error(`Target token has no actor, so ${item.name} cannot scan them.`);
+    }
+
+    // A target with no EGO cannot be scanned.
+    if (!targetActor.hasCharacteristic("EGO")) {
+        return ui.notifications.warn(`${targetActor.name} has no EGO, so ${item.name} cannot scan them.`);
+    }
+
     const egoAdder = parseInt(button.innerHTML.match(/\d+/)) || 0;
+    const targetsEgo = targetActor.getCharacteristic("ego").value;
     const targetEgo = targetsEgo + egoAdder;
 
     const adjustment = item.effectiveAttackItem.isAdjustment;

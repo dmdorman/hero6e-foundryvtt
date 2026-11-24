@@ -148,7 +148,7 @@ function captureRetainedValues(ctx) {
 
     const numOffFromMax = (characteristicName) => {
         const node = actor.getCharacteristic(characteristicName);
-        return parseInt(node?.max) - parseInt(node?.value);
+        return node.max - node.value;
     };
 
     ctx.retainValuesOnUpload = {

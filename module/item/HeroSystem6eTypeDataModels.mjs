@@ -847,7 +847,7 @@ export class HeroSystem6eItemTypeDataModelGetters extends HeroObjectCacheMixin(f
             return {};
         }
 
-        const cv = parseInt(this.actor?.system.characteristics[propLower]?.value || 0);
+        const cv = this.actor?.system.characteristics[propLower]?.value || 0;
         if (cv !== 0) {
             _details.tags.push({ name: propUpper, value: cv });
         }

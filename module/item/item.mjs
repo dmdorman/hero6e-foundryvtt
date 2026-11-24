@@ -3178,7 +3178,7 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
                     let mdBonusFor5e = 0;
                     if (this.actor.is5e) {
                         mdBonusFor5e = roundFavorPlayerAwayFromZero(
-                            parseInt(this.actor.getCharacteristic("ego")?.value) / 5 || 0,
+                            (this.actor.getCharacteristic("ego")?.value ?? 0) / 5,
                         );
                     }
                     description = `${system.ALIAS} ${system.LEVELS + mdBonusFor5e} points`;
@@ -8608,7 +8608,7 @@ export function getItem(id) {
 
 export async function doCharacteristicRollCheck(actor, characteristic, reasonText) {
     const charKey = characteristic.toLowerCase();
-    const successValue = parseInt(actor?.getCharacteristic(charKey)?.roll) || 8;
+    const successValue = actor?.getCharacteristic(charKey)?.roll || 8;
     const activationRoller = new HeroRoller().makeSuccessRoll(true, successValue, `Base ${charKey} roll`).addDice(3);
 
     let { succeeded, flavor } = await doSuccessRoll(
