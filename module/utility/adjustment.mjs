@@ -66,14 +66,11 @@ export function adjustmentSourcesPermissive({ actor, is5e, item }) {
 export function adjustmentSourcesStrict({ actor }) {
     let choices = {};
 
-    if (!actor) return choices;
+    if (!actor) {
+        return choices;
+    }
 
-    const powerList = actor.system.is5e ? CONFIG.HERO.powers5e : CONFIG.HERO.powers6e;
-    const powers = powerList.filter(
-        (power) =>
-            (power.type.includes("characteristic") || power.type.includes("movement")) &&
-            !power.ignoreForActor?.(actor),
-    );
+    const powers = [...getCharacteristicInfoArrayForActor(actor)];
 
     // Attack powers
     for (const item of actor.items.filter(isAdjustmentTargetItem)) {

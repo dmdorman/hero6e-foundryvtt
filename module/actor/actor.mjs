@@ -1147,7 +1147,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         // (vehicles, bases) cannot be stunned or knocked out; without this guard their
         // missing STUN reads as 0 and every update would knock them out.
         const typeChanged = changed.type !== undefined && changed.type !== this.type;
-        const actorTypeSupportsStun = getCharacteristicInfoArrayForActor(this).some((info) => info.key === "STUN");
+        const actorTypeSupportsStun = this.hasCharacteristic("STUN");
         if ((stunValueChanged || typeChanged) && actorTypeSupportsStun) {
             // Grab the incoming STUN value payload, or fall back to the actor's current value
             const nextStun = changed.system?.characteristics?.stun?.value ?? this.getCharacteristic("stun")?.value ?? 0;
@@ -1188,7 +1188,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
         // BODY-based death automation: pc/npc die at BODY <= -BODY.max, automatons at BODY <= 0;
         // the dead mark clears when BODY recovers above the threshold.
-        if (changed?.system?.characteristics?.body?.value !== undefined && this.getCharacteristic("body")) {
+        if (changed?.system?.characteristics?.body?.value !== undefined && this.hasCharacteristic("BODY")) {
             const nextBody = changed.system.characteristics.body.value ?? this.getCharacteristic("body").value ?? 0;
             const nextBodyMax = changed.system.characteristics.body.max ?? this.getCharacteristic("body").max ?? 0;
             const isAutomaton = this.isAutomaton();
