@@ -65,6 +65,101 @@ export function registerVisionTests(quench) {
                     });
                 });
 
+                // --- TARGETING SENSE PROFILE LEVEL ---
+                describe("Targeting sense profile", function () {
+                    let smellObserver;
+                    let plainObserver;
+
+                    /**
+                     * Build the observer's sense profile. The token argument is unused by the method.
+                     * @param {object} actor The observer.
+                     * @returns {object} The sense profile.
+                     */
+                    const observerSenses = (actor) =>
+                        CONFIG.Canvas.detectionModes.heroTargetingV14._getObserverSenses({}, actor);
+
+                    /**
+                     * Run a function and collect the console.error text it writes.
+                     * @param {Function} run The function to run.
+                     * @returns {object} `{ profile, errors }`.
+                     */
+                    const collectErrors = (run) => {
+                        const errors = [];
+                        const originalError = console.error;
+                        try {
+                            console.error = (...args) => errors.push(args.map(String).join(" "));
+                            return { profile: run(), errors };
+                        } finally {
+                            console.error = originalError;
+                        }
+                    };
+
+                    before(async function () {
+                        smellObserver = await foundry.documents.Actor.create({
+                            name: "_Quench Targeting Sense Observer",
+                            type: "pc",
+                            system: { is5e: true },
+                            img: "icons/svg/sword.svg",
+                        });
+                        await smellObserver.createEmbeddedDocuments("Item", [
+                            {
+                                name: "_Quench Whispers On The Wind",
+                                type: "power",
+                                system: {
+                                    XMLID: "TARGETINGSENSE",
+                                    xmlTag: "POWER",
+                                    is5e: true,
+                                    active: true,
+                                    OPTIONID: "NORMALHEARING",
+                                    ADDER: [
+                                        { XMLID: "NORMALSMELL", ALIAS: "Normal Smell", xmlTag: "ADDER" },
+                                        { XMLID: "NORMALTOUCH", ALIAS: "Normal Touch", xmlTag: "ADDER" },
+                                    ],
+                                },
+                            },
+                        ]);
+
+                        plainObserver = await foundry.documents.Actor.create({
+                            name: "_Quench Plain Observer",
+                            type: "pc",
+                            system: { is5e: true },
+                            img: "icons/svg/sword.svg",
+                        });
+                    });
+
+                    after(async () => {
+                        await deleteQuenchActor({ quench: this, actor: smellObserver });
+                        await deleteQuenchActor({ quench: this, actor: plainObserver });
+                    });
+
+                    it("Should activate the sense that a targeting sense adder names", () => {
+                        const { profile, errors } = collectErrors(() => observerSenses(smellObserver));
+
+                        assert.deepEqual(
+                            errors.filter((text) => text.includes("unhandled XMLID")),
+                            [],
+                            "A smell or touch adder of a targeting sense reported an unhandled XMLID.",
+                        );
+                        assert.isTrue(profile.NORMALSMELL?.ACTIVE, "Normal Smell adder did not activate the sense.");
+                        assert.isTrue(profile.NORMALTOUCH?.ACTIVE, "Normal Touch adder did not activate the sense.");
+                    });
+
+                    it("Should report smell and touch through their sense groups", () => {
+                        const profile = observerSenses(smellObserver);
+
+                        // The matrix evaluates SMELLGROUP and TOUCHGROUP by group, never by member.
+                        assert.isTrue(profile.SMELLGROUP.ACTIVE, "Smell group did not report the targeting sense.");
+                        assert.isTrue(profile.TOUCHGROUP.ACTIVE, "Touch group did not report the targeting sense.");
+                    });
+
+                    it("Should leave smell and touch off when the observer has no targeting sense", () => {
+                        const profile = observerSenses(plainObserver);
+
+                        assert.isFalse(profile.SMELLGROUP.ACTIVE, "Smell group activated with no smell sense.");
+                        assert.isFalse(profile.TOUCHGROUP.ACTIVE, "Touch group activated with no touch sense.");
+                    });
+                });
+
                 // --- WORKFLOW / SCENE WORKFLOW TESTS LEVEL ---
                 describe("Integration", function () {
                     let quenchScene;

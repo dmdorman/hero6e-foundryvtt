@@ -215,14 +215,17 @@ class BaseHeroDetectionModeV14 extends foundry.canvas.perception.DetectionMode {
             RADIOGROUP: { ACTIVE: false, RANGED: true, TARGETING: false },
             UNUSUALGROUP: { ACTIVE: false, RANGED: true, TARGETING: false },
 
-            NORMALSIGHT: { ACTIVE: true, RANGED: true, TARGETING: true, SENSEGROUP: "SIGHTGROUP" },
-            NORMALHEARING: { ACTIVE: true, RANGED: true, TARGETING: false, SENSEGROUP: "HEARINGGROUP" },
             ACTIVESONAR: { ACTIVE: false, RANGED: true, TARGETING: true, SENSEGROUP: "HEARINGGROUP" },
             DETECT: { ACTIVE: false, RANGED: false, TARGETING: false, SENSEGROUP: "UNUSUALGROUP" },
             HRRP: { ACTIVE: false, RANGED: false, TARGETING: true, SENSEGROUP: "RADIOGROUP" }, // High Range Radio Perception
             INFRAREDPERCEPTION: { ACTIVE: false, RANGED: true, TARGETING: true, SENSEGROUP: "SIGHTGROUP" },
             MENTALAWARENESS: { ACTIVE: false, RANGED: true, TARGETING: true, SENSEGROUP: "MENTALGROUP" },
             NIGHTVISION: { ACTIVE: false, RANGED: true, TARGETING: true, SENSEGROUP: "SIGHTGROUP" },
+            NORMALHEARING: { ACTIVE: true, RANGED: true, TARGETING: false, SENSEGROUP: "HEARINGGROUP" },
+            NORMALSIGHT: { ACTIVE: true, RANGED: true, TARGETING: true, SENSEGROUP: "SIGHTGROUP" },
+            NORMALSMELL: { ACTIVE: false, RANGED: true, TARGETING: false, SENSEGROUP: "SMELLGROUP" },
+            NORMALTASTE: { ACTIVE: false, RANGED: false, TARGETING: false, SENSEGROUP: "SMELLGROUP" },
+            NORMALTOUCH: { ACTIVE: false, RANGED: false, TARGETING: false, SENSEGROUP: "TOUCHGROUP" },
             RADAR: { ACTIVE: false, RANGED: true, TARGETING: true, SENSEGROUP: "RADIOGROUP" },
             RADIOPERCEIVETRANSMIT: { ACTIVE: false, RANGED: true, TARGETING: true, SENSEGROUP: "RADIOGROUP" },
             RADIOPERCEPTION: { ACTIVE: false, RANGED: true, TARGETING: false, SENSEGROUP: "RADIOGROUP" },
@@ -237,23 +240,43 @@ class BaseHeroDetectionModeV14 extends foundry.canvas.perception.DetectionMode {
         for (const senseItem of sourceActor.items.filter(
             (item) => item.system.XMLID === "TARGETINGSENSE" && item.isActive,
         )) {
+            /**
+             * Mark one sense as active, and mark the group it belongs to.
+             *
+             * The matrix evaluates SMELLGROUP and TOUCHGROUP by group, never by member, so a sense in
+             * those groups only counts when its group reports it too. Sight and hearing are evaluated by
+             * member name, so the group write changes nothing for them.
+             *
+             * @param {object} senseEntry One entry of `senseProfile`.
+             */
+            const activateSenseAndGroup = (senseEntry) => {
+                senseEntry.ACTIVE = true;
+                senseEntry.RANGED = true;
+                senseEntry.TARGETING = true;
+
+                const senseGroup = senseProfile[senseEntry.SENSEGROUP];
+                if (senseGroup) {
+                    senseGroup.ACTIVE = true;
+                    senseGroup.RANGED = true;
+                    senseGroup.TARGETING = true;
+                }
+            };
+
             const senseEntry = senseProfile[senseItem.system.OPTIONID];
             if (!senseEntry) {
                 console.error(`${senseItem.name} has unhandled OPTIONID`);
             } else {
-                senseEntry.ACTIVE = true;
-                senseEntry.RANGED = true;
-                senseEntry.TARGETING = true;
+                activateSenseAndGroup(senseEntry);
             }
 
             for (const senseAdder of senseItem.adders) {
+                // Adders are plain system data, so they carry ALIAS and XMLID and have no Item name.
+                const adderLabel = `${senseItem.name}/${senseAdder.ALIAS ?? senseAdder.XMLID}`;
                 const senseEntry = senseProfile[senseAdder.XMLID];
                 if (!senseEntry) {
-                    console.error(`${senseItem.name}/${senseAdder.name} has unhandled XMLID`);
+                    console.error(`${adderLabel} has unhandled XMLID`);
                 } else {
-                    senseEntry.ACTIVE = true;
-                    senseEntry.RANGED = true;
-                    senseEntry.TARGETING = true;
+                    activateSenseAndGroup(senseEntry);
                 }
             }
         }
