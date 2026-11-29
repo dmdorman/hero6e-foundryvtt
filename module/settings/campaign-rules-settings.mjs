@@ -1,6 +1,5 @@
 import { HeroApplication } from "../applications/api/application.mjs";
-
-//import { getCharacteristicInfoArrayForActor } from "../utility/util.mjs";
+import { defaultEditionIs5e } from "../utility/util.mjs";
 
 export class CampaignRulesSettingsConfig extends HeroApplication {
     // Dynamic PARTS based on system.id
@@ -62,8 +61,7 @@ export class CampaignRulesSettingsConfig extends HeroApplication {
         switch (partId) {
             case "characteristicMaxima":
                 {
-                    const DefaultEdition = game.settings.get(game.system.id, "DefaultEdition");
-                    const powerList = DefaultEdition === "five" ? CONFIG.HERO.powers5e : CONFIG.HERO.powers6e;
+                    const powerList = defaultEditionIs5e() ? CONFIG.HERO.powers5e : CONFIG.HERO.powers6e;
                     context.fields = [];
 
                     for (const baseInfo of powerList.filter((baseInfo) => baseInfo.type.includes("characteristic"))) {

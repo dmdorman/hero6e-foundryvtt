@@ -3,6 +3,7 @@ import { HeroRoller } from "./dice.mjs";
 
 import { HEROSYS } from "../herosystem6e.mjs";
 import { HeroDialogV2 } from "../applications/api/hero-app-mixin.mjs";
+import { resolveIs5e } from "../utility/util.mjs";
 
 // v13 compatibility
 const { renderTemplate } = foundry.applications.handlebars;
@@ -168,11 +169,9 @@ export class GenericRoller {
             "NonStandardStunMultiplierForKillingAttackBackingSetting",
         );
 
-        // Roll as if 5e or 6e?
-        const DefaultEdition = game.settings.get(game.system.id, "DefaultEdition");
-        const is5eAttack = canvas.tokens.controlled.at(0)?.actor
-            ? canvas.tokens.controlled.at(0).actor.is5e
-            : DefaultEdition === "five";
+        // Roll as if 5e or 6e? The controlled actor answers when we have one. With no controlled
+        // token we have nothing better than the world default, so resolveIs5e warns.
+        const is5eAttack = resolveIs5e({ actor: canvas.tokens.controlled.at(0)?.actor });
 
         // Only normal and killing attacks support hit locations
         const damageTypeSupportsHitLocation =

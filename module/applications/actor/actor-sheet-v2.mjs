@@ -3,6 +3,8 @@ import { HeroSystem6eActor } from "../../actor/actor.mjs";
 import { HeroSystem6eItem } from "../../item/item.mjs";
 import {
     getCharacteristicInfoArrayForActor,
+    getMovementInfoArrayForActor,
+    getTypicalMovementInfoArrayForActor,
     tokenEducatedGuess,
     whisperUserTargetsForActor,
 } from "../../utility/util.mjs";
@@ -27,8 +29,6 @@ const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
 const { DragDrop } = foundry.applications.ux;
 const { FilePicker } = foundry.applications.apps;
-
-const { Actor } = foundry.documents;
 
 // REF: https://foundryvtt.wiki/en/development/guides/converting-to-appv2
 // REF: https://foundryvtt.wiki/en/development/guides/applicationV2-conversion-guide
@@ -513,6 +513,10 @@ export class HeroSystemActorSheetV2 extends HeroAppMixin(HandlebarsApplicationMi
         },
     };
 
+    /**
+     * Rows each tab renders, keyed by tab id. Every key is a `TABS.primary.tabs` id.
+     * @type {Record<string, object[]>}
+     */
     _items = {};
 
     async _preparePartContext(partId, context) {
@@ -677,14 +681,12 @@ export class HeroSystemActorSheetV2 extends HeroAppMixin(HandlebarsApplicationMi
                     .sort((a, b) => a.name.localeCompare(b.name)),
                 powers: this.actor.items.filter((item) => item.type === "power" && !item.parentItem),
                 equipment: this.actor.items.filter((item) => item.type === "equipment" && !item.parentItem),
-                characteristics: getCharacteristicInfoArrayForActor(this.actor)
-                    .filter(
-                        (baseInfo) =>
-                            !["FLIGHT", "GLIDING", "FTL", "SWINGING", "TUNNELING", "TELEPORTATION"].includes(
-                                baseInfo?.key,
-                            ),
-                    )
-                    .map((o) => this.actor.getCharacteristic(o.key)),
+                characteristics: [
+                    ...getCharacteristicInfoArrayForActor(this.actor).map((o) => this.actor.getCharacteristic(o.key)),
+                    ...getTypicalMovementInfoArrayForActor(this.actor).map((o) =>
+                        this.actor.getMovementCharacteristic(o.key),
+                    ),
+                ],
                 perks: this.actor.items.filter((item) => item.type === "perk" && !item.parentItem),
                 talents: this.actor.items.filter((item) => item.type === "talent" && !item.parentItem),
                 disadvantages: this.actor.items.filter((item) => item.type === "disadvantage" && !item.parentItem),
@@ -1347,7 +1349,7 @@ export class HeroSystemActorSheetV2 extends HeroAppMixin(HandlebarsApplicationMi
 
         // Create temporary actor and add all itemsToDrop to initialize
         // schema in memory.  Allows for Item helpers to work.
-        const tempActor = new Actor(
+        const tempActor = new HeroSystem6eActor(
             {
                 name: "TempDropActor",
                 type: this.actor.type,
@@ -2119,21 +2121,21 @@ export class HeroSystemActorSheetV2 extends HeroAppMixin(HandlebarsApplicationMi
 
     async _prepareAnalysis() {
         const analysis = {};
-        // Active Point Summary
+        // Active Point Summary. Characteristics first, then movement modes.
         analysis.activePointSummary = [];
         for (const powerInfo of getCharacteristicInfoArrayForActor(this.actor)) {
-            const char = this.actor.getCharacteristic(powerInfo.key);
-            if (!char) {
-                console.error(`${powerInfo.key} not found in actor.system.characteristics`);
-                continue;
+            const node = this.actor.getCharacteristic(powerInfo.key);
+            const row = this.#activePointSummaryRow(powerInfo, node);
+            if (row) {
+                analysis.activePointSummary.push(row);
             }
-            let valueTop = Math.max(char.value, char.max);
-            let activePoints = valueTop * (powerInfo?.cost || 0);
-            if (activePoints > 0) {
-                analysis.activePointSummary.push({
-                    name: powerInfo.name,
-                    activePoints: activePoints,
-                });
+        }
+
+        for (const powerInfo of getMovementInfoArrayForActor(this.actor)) {
+            const node = this.actor.getMovementCharacteristic(powerInfo.key);
+            const row = this.#activePointSummaryRow(powerInfo, node);
+            if (row) {
+                analysis.activePointSummary.push(row);
             }
         }
 
@@ -2171,37 +2173,31 @@ export class HeroSystemActorSheetV2 extends HeroAppMixin(HandlebarsApplicationMi
         return analysis;
     }
 
-    //#dragDrop = this.#createDragDropHandlers();
-
     /**
-     * Create drag-and-drop workflow handlers for this Application.
-     * @returns {DragDrop[]}     An array of DragDrop handlers.
-     * @private
+     * Build one Active Point Summary row for an info entry the caller already read.
+     *
+     * @param {object} powerInfo - Info entry.
+     * @param {object|undefined} node - Stored node the caller read for that entry.
+     * @returns {{ name: string, activePoints: number } | null} The row, or null when it carries nothing.
      */
-    // #createDragDropHandlers() {
-    //     return this.options.dragDrop.map((d) => {
-    //         d.permissions = {
-    //             dragstart: this._canDragStart.bind(this),
-    //             drop: this._canDragDrop.bind(this),
-    //         };
-    //         d.callbacks = {
-    //             dragstart: this._onDragStart.bind(this),
-    //             dragover: this._onDragOver.bind(this),
-    //             drop: this._onDrop.bind(this),
-    //         };
-    //         return new DragDrop.implementation(d);
-    //     });
-    // }
+    #activePointSummaryRow(powerInfo, node) {
+        if (!node) {
+            console.error(`${powerInfo.key} not found in actor.system.characteristics`);
+            return null;
+        }
 
-    // Optional: Add getter to access the private property
+        const valueTop = Math.max(node.value, node.max);
+        const activePoints = valueTop * (powerInfo?.cost || 0);
 
-    /**
-     * Returns an array of DragDrop instances
-     * @type {DragDrop[]}
-     */
-    // get dragDrop() {
-    //     return this.#dragDrop;
-    // }
+        // SPD, and COM in 5e, declare `cost` as a function, so this product is NaN for them. Keep the
+        // test shaped as `> 0`: NaN fails it. A `<= 0` test admits NaN, and one NaN row empties the
+        // whole summary, because `_prepareAnalysis` filters on the top row.
+        if (!(activePoints > 0)) {
+            return null;
+        }
+
+        return { name: powerInfo.name, activePoints: activePoints };
+    }
 
     async _renderFrame(options) {
         const frame = await super._renderFrame(options);

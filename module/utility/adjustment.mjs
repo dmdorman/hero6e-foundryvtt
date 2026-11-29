@@ -1,6 +1,6 @@
 import { HEROSYS } from "../herosystem6e.mjs";
 import { filterIgnoreCompoundAndFrameworkItems } from "../config.mjs";
-import { getPowerInfo } from "./util.mjs";
+import { getCharacteristicInfoArrayForActor, getPowerInfo } from "./util.mjs";
 import { calculateDicePartsForItem } from "./damage.mjs";
 
 const { renderTemplate } = foundry.applications.handlebars;
@@ -13,9 +13,12 @@ export function isAdjustmentTargetItem(item) {
 }
 
 /**
- * Return the full list of possible powers and characteristics. No skills, talents, or perks.
+ * Return the full list of possible powers and characteristics for an edition. No skills, talents, or perks.
+ *
+ * A power under construction has no target yet, so the editor offers the whole edition from here. Use
+ * `adjustableTargetsOnActor` when a concrete actor is in hand.
  */
-export function adjustmentSourcesPermissive({ actor, is5e, item }) {
+export function adjustmentSourcesPossibleForEdition({ actor, is5e, item }) {
     let choices = {};
 
     // Do we really have to have actor? I think we can proceed without it.
@@ -63,7 +66,14 @@ export function adjustmentSourcesPermissive({ actor, is5e, item }) {
     return choices;
 }
 
-export function adjustmentSourcesStrict({ actor }) {
+/**
+ * Return what an adjustment power may affect on one actor: the characteristics and powers that actor has.
+ *
+ * Positive adjustments cannot grant what a target lacks, so AID, ABSORPTION, SUCCOR, and TRANSFER read this
+ * inventory. A negative adjustment may point at a stranger, so it reads
+ * `adjustmentSourcesPossibleForEdition` instead.
+ */
+export function adjustableTargetsOnActor({ actor }) {
     let choices = {};
 
     if (!actor) {

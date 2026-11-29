@@ -6,7 +6,7 @@ import {
     replaceBaseCostForHalfDieAdderXml,
     replaceBaseCostForPipAdderXml,
 } from "../../item/item.mjs";
-import { adjustmentSourcesPermissive, adjustmentSourcesStrict } from "../../utility/adjustment.mjs";
+import { adjustmentSourcesPossibleForEdition, adjustableTargetsOnActor } from "../../utility/adjustment.mjs";
 import { HeroAdderModel, HeroModifierModel } from "../../item/HeroSystem6eTypeDataModels.mjs";
 import { ItemModifierApplicationV2 } from "./item-modifier-application.mjs";
 import { HeroAppMixin, HeroDialogV2 } from "../api/hero-app-mixin.mjs";
@@ -109,11 +109,11 @@ export class HeroSystemItemSheetV2 extends HeroAppMixin(HandlebarsApplicationMix
             const { enhancesArray, reducesArray } = item.splitAdjustmentSourceAndTarget();
 
             const enhancesValidator = ["AID", "ABSORPTION", "SUCCOR", "TRANSFER"].includes(item.system.XMLID)
-                ? adjustmentSourcesStrict
-                : adjustmentSourcesPermissive;
+                ? adjustableTargetsOnActor
+                : adjustmentSourcesPossibleForEdition;
 
             context.possibleEnhances = enhancesValidator({ actor: this.actor, is5e: item.is5e, item });
-            context.possibleReduces = adjustmentSourcesPermissive({ actor: this.actor, is5e: item.is5e, item });
+            context.possibleReduces = adjustmentSourcesPossibleForEdition({ actor: this.actor, is5e: item.is5e, item });
 
             context.enhances = enhancesArray.map((target) => target.toUpperCase());
             context.reduces = reducesArray.map((target) => target.toUpperCase());

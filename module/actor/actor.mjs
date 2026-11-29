@@ -27,7 +27,9 @@ import { clamp, roundFavorPlayerAwayFromZero, roundFavorPlayerTowardsZero } from
 import { doSuccessRoll, generateSuccessChatCard } from "../utility/success-card.mjs";
 import {
     base64ToUtf8,
+    defaultEditionIs5e,
     forceReplaceFields,
+    getCharacteristicAndMovementInfoArrayForActor,
     getCharacteristicInfoArrayForActor,
     getPowerInfo,
     squelch,
@@ -62,10 +64,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             // Honor an explicit options.is5e (used by uploads/tests and drag/drop); otherwise fall back
             // to the world's DefaultEdition setting. Without this, edition-dependent costs (e.g. combat
             // skill levels) mis-detect the edition and compute the wrong point totals.
-            const is5e =
-                options.is5e != undefined
-                    ? options.is5e
-                    : game.settings.get(game.system.id, "DefaultEdition") === "five";
+            const is5e = typeof options.is5e === "boolean" ? options.is5e : defaultEditionIs5e();
 
             actorChanges.prototypeToken = {
                 displayBars: CONST.TOKEN_DISPLAY_MODES.HOVER,
@@ -118,6 +117,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
     /**
      * Prepares missing baseline characteristics during actor creation.
+     *
      * @param {object} data - Raw incoming creation data payload object.
      * @param {object} actorChanges - The pending source mutation payload.
      */
@@ -133,7 +133,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         actorChanges.system ??= {};
         actorChanges.system.characteristics ??= {};
         const payloadChars = data.system?.characteristics ?? {};
-        const characteristicInfo = getCharacteristicInfoArrayForActor(this);
+        const characteristicInfo = getCharacteristicAndMovementInfoArrayForActor(this);
         const payloadCharacteristicKeys = new Set();
 
         // Seed rulebook base plus purchased levels for characteristics missing from the payload.
@@ -193,12 +193,13 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
     /**
      * Recalculates seeded characteristics in primary-first order so 5e dependents see current sources.
+     *
      * @param {object} targetChars - The characteristics data object to mutate inline
      * @param {object} options
      * @param {Set<string>} options.preserveCharacteristicKeys - Characteristics supplied by the payload.
      */
     _recalculateCharacteristicsByPriority(targetChars, { preserveCharacteristicKeys = new Set() } = {}) {
-        const characteristicInfo = getCharacteristicInfoArrayForActor(this);
+        const characteristicInfo = getCharacteristicAndMovementInfoArrayForActor(this);
         const { patch, restore } = this._createTransientPatcher();
 
         const isDependentCharacteristic = (info) =>
@@ -334,7 +335,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         if (!this.system?.characteristics) return;
 
         if (this.is5e === true) {
-            const characteristicInfo = getCharacteristicInfoArrayForActor(this);
+            const characteristicInfo = getCharacteristicAndMovementInfoArrayForActor(this);
 
             // One effect-collection pass shared by the override + per-characteristic passes below;
             // allApplicableEffects() walks actor and item effects and prepareData runs on every
@@ -1395,7 +1396,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         const systemChanged = changed?.system;
         if (!systemChanged) return;
 
-        const infoArray = getCharacteristicInfoArrayForActor(this);
+        const infoArray = getCharacteristicAndMovementInfoArrayForActor(this);
 
         // Primaries whose change can drive a *calculated* dependent (e.g. dex -> ocv/dcv). Figured
         // dependents (e.g. spd) recompute only on a LEVELS change (block A) or via the Active Effect
@@ -2560,7 +2561,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
      */
     _getFullHealthCharacteristicMaxes() {
         const maxes = {};
-        for (const info of getCharacteristicInfoArrayForActor(this)) {
+        for (const info of getCharacteristicAndMovementInfoArrayForActor(this)) {
             const charKey = info.key.toLowerCase();
             const fullHealthMax = this._getFullHealthCharacteristicMax(info);
             if (Number.isFinite(fullHealthMax)) {
@@ -2664,7 +2665,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             return base;
         }
 
-        // TODO: Can this be combined with getCharacteristicInfoArrayForActor? See also actor-sheet.mjs changes
+        // TODO: Can this be combined with getCharacteristicAndMovementInfoArrayForActor? See also actor-sheet.mjs changes
         const specialAutomatonPowers = this.getAutomatonSpecialPowers();
         const isAutomatonWithNoStun =
             specialAutomatonPowers.takesNoStunButLosesFunctionOnBody || specialAutomatonPowers.takesNoStun;
@@ -3481,7 +3482,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         let pointsDetail = {};
         let activePointsDetail = {};
 
-        const powers = getCharacteristicInfoArrayForActor(this);
+        const powers = getCharacteristicAndMovementInfoArrayForActor(this);
         for (const powerInfo of powers) {
             const characteristic = this.getCharacteristic(powerInfo.key);
             characterPointCost += characteristic?.realCost || 0;
@@ -3604,7 +3605,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         }
 
         if (this.system.is5e == null) {
-            return game.settings.get(game.system.id, "DefaultEdition") === "five" ? true : false;
+            return defaultEditionIs5e();
         }
 
         return this.system.is5e;
