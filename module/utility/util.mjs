@@ -2,10 +2,51 @@ import { HeroSystem6eActor } from "../actor/actor.mjs";
 import { performAdjustment } from "../actor/actor-adjustment.mjs";
 
 import { HeroSystem6eItem } from "../item/item.mjs";
-//import { HeroSystem6eActor } from "../actor/actor.mjs";
 import { renderAdjustmentChatCards } from "./adjustment.mjs";
 
-const { Item } = foundry.documents;
+/**
+ * The world's default edition, as a boolean.
+ *
+ * @returns {boolean} True when the world DefaultEdition setting says five.
+ */
+export function defaultEditionIs5e() {
+    return game.settings.get(game.system.id, "DefaultEdition") === "five";
+}
+
+/**
+ * Read in this order: an explicit edition from the caller, then the actor, then the item, then the
+ * world DefaultEdition setting.
+ *
+ * @param {object} [options] - What to read the edition from.
+ * @param {HeroSystem6eActor} [options.actor] - Actor to read when the caller states no edition.
+ * @param {HeroSystem6eItem|object} [options.item] - Item, or item creation data, read when no actor answers.
+ * @param {boolean} [options.is5e] - Explicit edition. Wins over everything else.
+ *
+ * @returns {boolean} True for 5e, false for 6e.
+ */
+export function resolveIs5e({ actor, item, is5e } = {}) {
+    if (is5e === true || is5e === false) {
+        return is5e;
+    }
+
+    const actorEdition = actor?.is5e;
+    if (actorEdition === true || actorEdition === false) {
+        return actorEdition;
+    }
+
+    const itemEdition = item?.is5e;
+    if (itemEdition === true || itemEdition === false) {
+        return itemEdition;
+    }
+
+    console.warn(
+        `resolveIs5e: no edition from is5e (${is5e}), actor ${actor ? actor.name : "none"}, or item ${
+            item ? item.name : "none"
+        }. Using DefaultEdition.`,
+    );
+
+    return defaultEditionIs5e();
+}
 
 export function getPowerInfo(options) {
     const xmlid =
@@ -62,26 +103,10 @@ export function getPowerInfo(options) {
         console.error(e);
     }
 
-    // Determine is5e
-    let is5e = actor?.is5e;
-    if (is5e === undefined) {
-        is5e = options.item?.system?.is5e;
-    }
-    if (is5e === undefined) {
-        is5e = options.is5e;
-    }
-    if (is5e == undefined) {
-        console.warn(
-            `DefaultEdition was used to determine is5e for ${actor?.name || options.item?.pack || (Item.get(options.item?.id) ? "Item" : undefined)}:${options.item?.name || xmlid}`,
-        );
-        // This has a problem if we're passed in an XMLID for a power as we don't know the actor so we don't know if it's 5e or 6e
-        const DefaultEdition = game.settings.get(game.system.id, "DefaultEdition");
-        if (DefaultEdition === "five") {
-            is5e = true;
-        } else {
-            is5e = false;
-        }
-    }
+    // Determine is5e. An explicit options.is5e wins, then the actor, then the item, then the world
+    // DefaultEdition setting. This has a problem if we're passed in an XMLID for a power as we don't
+    // know the actor so we don't know if it's 5e or 6e.
+    const is5e = resolveIs5e({ is5e: options.is5e, actor, item: options.item });
 
     const powerDict = is5e ? CONFIG.HERO.powers5eDict : CONFIG.HERO.powers6eDict;
 
@@ -151,29 +176,143 @@ export function getPowerInfo(options) {
     return powerInfo;
 }
 
-function isNonIgnoredCharacteristicsAndMovementBaseInfoForActor(actor) {
+/**
+ * Builds the predicate that asks whether an actor type has a characteristic.
+ *
+ * HeroSystem6eActor.hasCharacteristic owns the answer, so this predicate adds only the type test. Both
+ * sides read the same `ignoreForActor` function: the method reaches it through the uppercase node's
+ * `baseInfo`, and every characteristic-typed config entry has a matching uppercase node. Measured
+ * 2026-11-24 across all seven actor types and both editions: the method and a direct `ignoreForActor`
+ * call agreed on every characteristic-typed entry.
+ *
+ * @param {HeroSystem6eActor} actor - Actor to test.
+ *
+ * @returns {(baseInfo: object) => boolean} True when the entry is a characteristic this actor type has.
+ */
+export function isCharacteristicBaseInfoForActor(actor) {
     // NOTE: CUSTOM characteristics are ignored in config.mjs until supported.
-    return (baseInfo) =>
-        (baseInfo.type.includes("characteristic") || baseInfo.type.includes("movement")) &&
-        !baseInfo.ignoreForActor(actor);
+    return (baseInfo) => baseInfo.type.includes("characteristic") && actor.hasCharacteristic(baseInfo.key);
 }
 
+/**
+ * Builds the predicate that asks whether an actor type may use a movement power.
+ *
+ * The answer is permission, not possession: a pc who bought nothing may still fly. Two doors fail here,
+ * measured 2026-11-24 on all seven actor types and both editions:
+ *
+ * - `hasCharacteristic` answers only RUNNING, SWIMMING, and LEAPING, because only those three have an
+ *   uppercase node on HeroActorModel. It answered 3 of 8 movement modes in 6e and 3 of 9 in 5e.
+ * - `hasMovementCharacteristic` adds item ownership, so it drops modes the type may use and adds modes
+ *   the config entry forbids. On a world 5e pc it reported EXTRADIMENSIONALMOVEMENT, which
+ *   CONFIG forbids for that type.
+ *
+ * So the door answers where it can, and the config entry answers for the labels with no node. The
+ * `hasCharacteristic` term is redundant today — a node exists only where config already permits — and
+ * it is the half that survives when movement gains real storage and the fallback clause goes.
+ *
+ * @param {HeroSystem6eActor} actor - Actor to test.
+ *
+ * @returns {(baseInfo: object) => boolean} True when the entry is a movement mode this actor type may use.
+ */
+export function isMovementBaseInfoForActor(actor) {
+    return (baseInfo) =>
+        baseInfo.type.includes("movement") &&
+        (actor.hasCharacteristic(baseInfo.key) || !baseInfo.ignoreForActor(actor));
+}
+
+/**
+ * Lists the characteristics this actor type has, in config declaration order.
+ *
+ * @param {HeroSystem6eActor} actor - Actor to read.
+ *
+ * @returns {object[]} Characteristic info entries the actor type has.
+ */
 export function getCharacteristicInfoArrayForActor(actor) {
     if (!actor) {
         console.error("getCharacteristicInfoArrayForActor missing actor");
     }
-    if (!actor._lazy) {
-        console.warn("missing actor._lazy");
-    }
 
-    if (actor._lazy._isNonIgnoredCharacteristicsAndMovementPowerForActor) {
-        return actor._lazy._isNonIgnoredCharacteristicsAndMovementPowerForActor;
-    }
-
-    const isCharOrMovePowerForActor = isNonIgnoredCharacteristicsAndMovementBaseInfoForActor(actor);
     const powerList = actor?.system?.is5e ? CONFIG.HERO.powers5e : CONFIG.HERO.powers6e;
-    const powers = powerList.filter(isCharOrMovePowerForActor);
-    actor._lazy._isNonIgnoredCharacteristicsAndMovementPowerForActor = powers;
+    const powers = powerList.filter(isCharacteristicBaseInfoForActor(actor));
+    actor._lazy._characteristicInfoForActor = powers;
+    return powers;
+}
+
+/**
+ * Lists the movement modes this actor type may use, in config declaration order.
+ *
+ * The answer is permission, not possession: a pc who bought nothing may still fly. See
+ * isMovementBaseInfoForActor for why neither characteristic door answers this family alone.
+ *
+ * Returns an empty list for actor types that move none: base2, computer, and ai.
+ *
+ * @param {HeroSystem6eActor} actor - Actor to read.
+ *
+ * @returns {object[]} Movement info entries the actor type may use.
+ */
+export function getMovementInfoArrayForActor(actor) {
+    if (!actor) {
+        console.error("getMovementInfoArrayForActor missing actor");
+    }
+
+    const powerList = actor?.system?.is5e ? CONFIG.HERO.powers5e : CONFIG.HERO.powers6e;
+    const powers = powerList.filter(isMovementBaseInfoForActor(actor));
+    actor._lazy._movementInfoForActor = powers;
+    return powers;
+}
+
+/**
+ * Lists characteristics and movement modes together, in config declaration order.
+ *
+ * The two family lists decide membership. This function then walks the config list, so the order a
+ * caller sees stays the edition's declaration order and the two families stay interleaved. Do not
+ * concatenate the family lists: the Active Point Summary and the points breakdown emit rows in the
+ * order they iterate, so concatenation would reorder them.
+ *
+ * @param {HeroSystem6eActor} actor - Actor to read.
+ *
+ * @returns {object[]} Characteristic and movement info entries the actor type has.
+ */
+export function getCharacteristicAndMovementInfoArrayForActor(actor) {
+    if (!actor) {
+        console.error("getCharacteristicAndMovementInfoArrayForActor missing actor");
+    }
+
+    const powerList = actor?.system?.is5e ? CONFIG.HERO.powers5e : CONFIG.HERO.powers6e;
+
+    // Match on entry identity, not on key. CONFIG.HERO.powers5e and powers6e hold several entries with
+    // one key, SIZE for example as a characteristic and as an ADDER, so a key test would admit entries
+    // that no family predicate accepted.
+    const members = new Set([...getCharacteristicInfoArrayForActor(actor), ...getMovementInfoArrayForActor(actor)]);
+
+    const powers = powerList.filter((info) => members.has(info));
+    actor._lazy._characteristicAndMovementInfoForActor = powers;
+    return powers;
+}
+
+/**
+ * The movement modes a sheet shows beside characteristics: RUNNING, SWIMMING, and LEAPING.
+ *
+ * These three are the movement modes with an uppercase storage node, so an actor buys them like
+ * characteristics. The list states no order; getTypicalMovementInfoArrayForActor supplies it.
+ */
+export const TYPICAL_MOVEMENT_KEYS = Object.freeze(["RUNNING", "SWIMMING", "LEAPING"]);
+
+/**
+ * Lists the typical movement modes (running, swimming, and leaping) this actor type supports.
+ *
+ * @param {HeroSystem6eActor} actor - Actor to read.
+ *
+ * @returns {object[]} Typical movement info entries the actor type supports.
+ */
+export function getTypicalMovementInfoArrayForActor(actor) {
+    if (!actor) {
+        console.error("getTypicalMovementInfoArrayForActor missing actor");
+    }
+
+    const typical = new Set(TYPICAL_MOVEMENT_KEYS);
+    const powers = getMovementInfoArrayForActor(actor).filter((info) => typical.has(info.key));
+    actor._lazy._typicalMovementInfoForActor = powers;
     return powers;
 }
 

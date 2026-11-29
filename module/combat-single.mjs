@@ -2857,8 +2857,14 @@ export class HeroSystem6eCombatSingle extends Combat {
                 spentResources.totalEnd += endCostPerTurn;
                 content += `<li>${encumbered.name} (${endCostPerTurn})</li>`;
 
-                const value = parseInt(actor.getCharacteristic("end")?.value);
-                await actor.updateCharacteristics([["end", { value: value - endCostPerTurn }]], {});
+                if (!actor.hasCharacteristic("END")) {
+                    console.error(
+                        `${actor.detailedName()}: carries an encumbrance effect but has no END characteristic`,
+                    );
+                } else {
+                    const value = actor.getCharacteristic("end").value;
+                    await actor.updateCharacteristics([["end", { value: value - endCostPerTurn }]], {});
+                }
             }
         }
 

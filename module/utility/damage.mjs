@@ -168,7 +168,7 @@ export function effectiveStrength(item, options) {
         return options.effectiveStr;
     }
 
-    return parseInt(item.actor?.getCharacteristic("str")?.value || 0);
+    return item.actor?.getCharacteristic("str")?.value || 0;
 }
 
 export function calculateStrengthMinimumForItem(itemWithStrengthMinimum, strengthMinimumModifier) {

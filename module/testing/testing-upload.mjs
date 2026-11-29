@@ -12,7 +12,7 @@ import { isDefaultActorName, resolveUploadName } from "../actor/actor-upload.mjs
 import { HeroSystem6eItem } from "../item/item.mjs";
 import { getAndSetGameSetting } from "../settings/settings-helpers.mjs";
 import { calculateStrengthMinimumForItem } from "../utility/damage.mjs";
-import { getCharacteristicInfoArrayForActor } from "../utility/util.mjs";
+import { getCharacteristicInfoArrayForActor, getMovementInfoArrayForActor } from "../utility/util.mjs";
 
 export function registerUploadTests(quench) {
     quench.registerBatch(
@@ -11680,16 +11680,15 @@ export function registerUploadTests(quench) {
                         });
 
                         it("calculated", function () {
-                            const _getCharacteristicInfoArrayForActor = getCharacteristicInfoArrayForActor(actor);
-                            assert.equal(
-                                _getCharacteristicInfoArrayForActor
-                                    .filter((o) => o.behaviors.includes(`calculated`))
-                                    .map((o) => o.key)
-                                    .join(", "),
-                                // LEAPING is a Strength Table ability, not a Figured Characteristic
-                                // (5ER p. 33), so it is calculated from STR like the CVs (5ER p. 105).
-                                "OCV, DCV, OMCV, DMCV, LEAPING",
-                            );
+                            const calculatedCharacteristics = getCharacteristicInfoArrayForActor(actor)
+                                .filter((o) => o.behaviors.includes(`calculated`))
+                                .map((o) => o.key);
+                            const calculatedMovement = getMovementInfoArrayForActor(actor)
+                                .filter((o) => o.behaviors.includes(`calculated`))
+                                .map((o) => o.key);
+
+                            assert.deepEqual(calculatedCharacteristics, ["OCV", "DCV", "OMCV", "DMCV"]);
+                            assert.deepEqual(calculatedMovement, ["LEAPING"]);
                         });
 
                         it("dex", function () {
@@ -11717,9 +11716,10 @@ export function registerUploadTests(quench) {
                         });
 
                         it("figured DEX", function () {
-                            const _getCharacteristicInfoArrayForActor = getCharacteristicInfoArrayForActor(actor);
+                            // No movement entry carries a figured behaviour, so the characteristics door answers this.
+                            const _characteristicInfo = getCharacteristicInfoArrayForActor(actor);
                             assert.equal(
-                                _getCharacteristicInfoArrayForActor
+                                _characteristicInfo
                                     .filter((o) => o.behaviors.includes(`figuredDEX`))
                                     .map((o) => o.key)
                                     .join(", "),

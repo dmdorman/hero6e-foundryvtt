@@ -6,8 +6,8 @@ export async function CreateHeroCompendiums() {
     if (!game.user.isGM) return;
 
     try {
-        await CreateHeroItems("five");
-        await CreateHeroItems("six");
+        await CreateHeroItems(true);
+        await CreateHeroItems(false);
         await CreateHeroMacros();
     } catch (e) {
         console.error(e);
@@ -90,15 +90,16 @@ if(user_token)
     await pack.configure({ locked: true });
 }
 
-async function CreateHeroItems(edition) {
-    // 5e vs 6e
-    edition ??= game.settings.get(game.system.id, "DefaultEdition");
-    const powers = edition === "five" ? CONFIG.HERO.powers5e : CONFIG.HERO.powers6e;
-    const bogusActor = {
-        system: { is5e: edition === "five" ? true : false },
-    };
+/**
+ * Builds one edition's HeroItem compendium: a pack, its folders, and an item per config power.
+ *
+ * @param {boolean} is5e - True builds the 5e pack, false the 6e pack. Required.
+ */
+async function CreateHeroItems(is5e) {
+    const powers = is5e ? CONFIG.HERO.powers5e : CONFIG.HERO.powers6e;
+    const bogusActor = { system: { is5e } };
 
-    const label = `HeroItems ${edition === "five" ? "5e" : "6e"}`;
+    const label = `HeroItems ${is5e ? "5e" : "6e"}`;
     const metadata = { label: label, name: label.slugify({ strict: true }), type: "Item" };
 
     // Delete legacy edition-less HeroItem compendium
@@ -244,7 +245,7 @@ async function CreateHeroItems(edition) {
     //////////////////////////////////////////////////////////////////////////////
     // DISADVANTAGES/COMPLICATIONS
     const folderDisadvantagesId = await createFolderGetId(
-        edition === "five" ? "Disadvantages" : "Complications",
+        is5e ? "Disadvantages" : "Complications",
         CONFIG.HERO.folderColors["Disadvantages"],
         folderRootId,
     );

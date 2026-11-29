@@ -6,8 +6,8 @@ import { createSkillPopOutFromItem } from "../item/skill.mjs";
 import { tagObjectForPersistence } from "../migration.mjs";
 import { overrideCanAct } from "../settings/settings-helpers.mjs";
 import {
-    adjustmentSourcesPermissive,
-    adjustmentSourcesStrict,
+    adjustmentSourcesPossibleForEdition,
+    adjustableTargetsOnActor,
     determineMaxAdjustment,
 } from "../utility/adjustment.mjs";
 import { HeroObjectCacheMixin } from "../utility/cache.mjs";
@@ -37,6 +37,7 @@ import {
     getPowerInfo,
     getTokenUuid,
     hdcTimeOptionIdToSeconds,
+    resolveIs5e,
     squelch,
     tokenEducatedGuess,
     whisperUserTargetsForActor,
@@ -359,13 +360,7 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
 
         // Keep the item's own edition when there is no actor to inherit from (e.g. dragging
         // an actor's 5e power to the Item sidebar must not restamp it with the world default).
-        const is5e =
-            (options.is5e ??
-            this.actor?.is5e ??
-            data.system?.is5e ??
-            game.settings.get(game.system.id, "DefaultEdition") === "five")
-                ? true
-                : false;
+        const is5e = resolveIs5e({ is5e: options.is5e, actor: this.actor, item: this });
 
         const newName = this.preBuildName(data.system);
         if (this.name !== newName) {
@@ -2756,16 +2751,7 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
 
         // Keep track of is5e as it may be important (compendiums, transfer between 5e/6e actors)
         itemData.system ??= {};
-        if (actor?.system?.is5e == undefined) {
-            // Yuck
-            console.warn(`DefaultEdition was used to determine is5e for ${actor?.name}`);
-        }
-        itemData.system.is5e =
-            actor?.system?.is5e == undefined
-                ? game.settings.get(game.system.id, "DefaultEdition") === "five"
-                    ? true
-                    : false
-                : actor?.system?.is5e;
+        itemData.system.is5e = resolveIs5e({ is5e: actor?.system?.is5e });
 
         const powerList = (itemData.system.is5e ? CONFIG.HERO.powers5e : CONFIG.HERO.powers6e).filter(
             (possibleNonModifierOrAdder) =>
@@ -3178,7 +3164,7 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
                     let mdBonusFor5e = 0;
                     if (this.actor.is5e) {
                         mdBonusFor5e = roundFavorPlayerAwayFromZero(
-                            parseInt(this.actor.getCharacteristic("ego")?.value) / 5 || 0,
+                            (this.actor.getCharacteristic("ego")?.value ?? 0) / 5,
                         );
                     }
                     description = `${system.ALIAS} ${system.LEVELS + mdBonusFor5e} points`;
@@ -5106,8 +5092,8 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
             this.system.XMLID === "ABSORPTION" ||
             this.system.XMLID === "SUCCOR" ||
             (this.system.XMLID === "TRANSFER" && mustBeStrict)
-                ? adjustmentSourcesStrict
-                : adjustmentSourcesPermissive;
+                ? adjustableTargetsOnActor
+                : adjustmentSourcesPossibleForEdition;
         const validList = Object.keys(validator({ actor: this.actor }));
 
         // Simple Healing
@@ -8608,7 +8594,7 @@ export function getItem(id) {
 
 export async function doCharacteristicRollCheck(actor, characteristic, reasonText) {
     const charKey = characteristic.toLowerCase();
-    const successValue = parseInt(actor?.getCharacteristic(charKey)?.roll) || 8;
+    const successValue = actor?.getCharacteristic(charKey)?.roll || 8;
     const activationRoller = new HeroRoller().makeSuccessRoll(true, successValue, `Base ${charKey} roll`).addDice(3);
 
     let { succeeded, flavor } = await doSuccessRoll(

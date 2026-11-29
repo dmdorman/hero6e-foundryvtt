@@ -7243,11 +7243,11 @@ HERO.characteristicHasTypes5e = hasTypesByLabel(HERO.powers5e);
                 case "ED": {
                     const characteristic = actorItemDefense.actor?.getCharacteristic(options.attackDefenseVs);
                     purchasedLevels = parseInt(actorItemDefense.system[`${options.attackDefenseVs}LEVELS`]) || 0;
-                    maxValue = parseInt(characteristic?.basePlusLevels) || 0;
+                    maxValue = characteristic?.basePlusLevels || 0;
                     // Damage Resistance converts existing normal defense (5ER p. 146); it can
                     // only convert what the characteristic currently holds, and a
                     // characteristic drained into the negatives functions as 0 (6E1 p. 135).
-                    value = Math.min(purchasedLevels, Math.max(0, parseInt(characteristic?.value) || 0));
+                    value = Math.min(purchasedLevels, Math.max(0, characteristic?.value || 0));
                     break;
                 }
 

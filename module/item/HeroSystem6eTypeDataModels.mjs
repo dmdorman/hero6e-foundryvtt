@@ -847,7 +847,7 @@ export class HeroSystem6eItemTypeDataModelGetters extends HeroObjectCacheMixin(f
             return {};
         }
 
-        const cv = parseInt(this.actor?.system.characteristics[propLower]?.value || 0);
+        const cv = this.actor?.system.characteristics[propLower]?.value || 0;
         if (cv !== 0) {
             _details.tags.push({ name: propUpper, value: cv });
         }
@@ -1875,6 +1875,15 @@ export class HeroActorCharacteristic extends foundry.abstract.DataModel {
         }
         const cost = Math.round(this.levels * (this.baseInfo?.costPerLevel(this.item) || 0));
         return cost;
+    }
+
+    /**
+     * Report the active points paid for this characteristic.
+     *
+     * @returns {number} Active points for this characteristic.
+     */
+    get activePoints() {
+        return this.realCost;
     }
 
     get roll() {

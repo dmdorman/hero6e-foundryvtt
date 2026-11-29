@@ -40,7 +40,7 @@
  */
 
 import { FrozenSet } from "../utility/freeze-helpers.mjs";
-import { getCharacteristicInfoArrayForActor } from "../utility/util.mjs";
+import { getCharacteristicInfoArrayForActor, getMovementInfoArrayForActor } from "../utility/util.mjs";
 
 /** Words for a name that names a characteristic. Used in thrown messages. */
 const CHARACTERISTIC_NAME = "characteristic label";
@@ -190,7 +190,9 @@ export function getUsableNamesFromActor(actor) {
         throw new Error("getUsableNamesFromActor: missing actor");
     }
 
-    return getCharacteristicInfoArrayForActor(actor).map((info) => info.key.toUpperCase());
+    const infoArray = [...getCharacteristicInfoArrayForActor(actor), ...getMovementInfoArrayForActor(actor)];
+
+    return infoArray.map((info) => info.key.toUpperCase());
 }
 
 /**

@@ -1,6 +1,6 @@
 import { roundFavorPlayerTowardsZero } from "./round.mjs";
 import { actorMovementKey, asTokenDocument } from "./movement.mjs";
-import { squelch } from "./util.mjs";
+import { defaultEditionIs5e, squelch } from "./util.mjs";
 
 /**
  * Conversion factors for mass, length, and time.
@@ -82,14 +82,29 @@ export function getMonetaryUnits(/*actor*/) {
  * FoundryVTT uses grid units of any dimension (defined on a per scene basis) or pixels if we're dealing with canvas.
  */
 
-export function getSystemDisplayUnits(is5e) {
-    if (is5e !== false && is5e !== true) {
-        if (!squelch("units5e")) {
-            console.warn(`bad is5e parameter, using DefaultEdition`, is5e);
-        }
-        const DefaultEdition = game.settings.get(game.system.id, "DefaultEdition");
-        is5e = DefaultEdition;
+/**
+ * Guards an is5e parameter and returns a real boolean.
+ *
+ * PH: FIXME: This function should not exist. Cleanup all callers so that it can be deleted.
+ *
+ * @param {unknown} is5e - The value the caller passed.
+ *
+ * @returns {boolean} True for 5e, false for 6e.
+ */
+function coerceIs5eOrWarn(is5e) {
+    if (is5e === true || is5e === false) {
+        return is5e;
     }
+
+    if (!squelch("units5e")) {
+        console.warn(`bad is5e parameter, using DefaultEdition`, is5e);
+    }
+
+    return defaultEditionIs5e();
+}
+
+export function getSystemDisplayUnits(is5e) {
+    is5e = coerceIs5eOrWarn(is5e);
 
     return is5e ? '"' : "m";
 }
@@ -101,13 +116,7 @@ export function getSystemDisplayUnits(is5e) {
  * @returns number
  */
 export function convertSystemUnitsToMeters(distanceInSystemUnits, is5e) {
-    if (is5e !== false && is5e !== true) {
-        if (!squelch("units5e")) {
-            console.warn(`bad is5e parameter, using DefaultEdition`, is5e);
-        }
-        const DefaultEdition = game.settings.get(game.system.id, "DefaultEdition");
-        is5e = DefaultEdition;
-    }
+    is5e = coerceIs5eOrWarn(is5e);
 
     return distanceInSystemUnits * (is5e ? 2 : 1);
 }
@@ -119,25 +128,13 @@ export function convertSystemUnitsToMeters(distanceInSystemUnits, is5e) {
  * @returns number - number of system units of the hex (same for 5e and double for 6e)
  */
 export function convertHexesToSystemUnits(distanceInHexes, is5e) {
-    if (is5e !== false && is5e !== true) {
-        if (!squelch("units5e")) {
-            console.warn(`bad is5e parameter, using DefaultEdition`, is5e);
-        }
-        const DefaultEdition = game.settings.get(game.system.id, "DefaultEdition");
-        is5e = DefaultEdition;
-    }
+    is5e = coerceIs5eOrWarn(is5e);
 
     return distanceInHexes * (is5e ? 1 : 2);
 }
 
 export function hexDistanceToSystemDisplayString(distanceInHexes, is5e) {
-    if (is5e !== false && is5e !== true) {
-        if (!squelch("units5e")) {
-            console.warn(`bad is5e parameter, using DefaultEdition`, is5e);
-        }
-        const DefaultEdition = game.settings.get(game.system.id, "DefaultEdition");
-        is5e = DefaultEdition;
-    }
+    is5e = coerceIs5eOrWarn(is5e);
 
     return `${convertHexesToSystemUnits(distanceInHexes, is5e)}${getSystemDisplayUnits(is5e)}`;
 }
@@ -152,13 +149,7 @@ export function hexDistanceToSystemDisplayString(distanceInHexes, is5e) {
  * @returns number
  */
 export function getRoundedDownDistanceInSystemUnits(distanceInMeters, is5e) {
-    if (is5e !== false && is5e !== true) {
-        if (!squelch("units5e")) {
-            console.warn(`bad is5e parameter, using DefaultEdition`, is5e);
-        }
-        const DefaultEdition = game.settings.get(game.system.id, "DefaultEdition");
-        is5e = DefaultEdition;
-    }
+    is5e = coerceIs5eOrWarn(is5e);
 
     const roundedDistanceInMeters = is5e ? Math.floor(distanceInMeters / 2) : Math.floor(distanceInMeters);
 
@@ -179,13 +170,7 @@ export function getRoundedDownDistanceInSystemUnits(distanceInMeters, is5e) {
  * @returns number
  */
 export function getRoundedFavorPlayerTowardsZeroDistanceInSystemUnits(distanceInMeters, is5e) {
-    if (is5e !== false && is5e !== true) {
-        if (!squelch("units5e")) {
-            console.warn(`bad is5e parameter, using DefaultEdition`, is5e);
-        }
-        const DefaultEdition = game.settings.get(game.system.id, "DefaultEdition");
-        is5e = DefaultEdition;
-    }
+    is5e = coerceIs5eOrWarn(is5e);
 
     const roundedDistanceInMeters = is5e
         ? roundFavorPlayerTowardsZero(distanceInMeters / 2)
@@ -206,13 +191,7 @@ export function getRoundedFavorPlayerTowardsZeroDistanceInSystemUnits(distanceIn
  * @returns number
  */
 export function getRoundedUpDistanceInSystemUnits(distanceInMeters, is5e) {
-    if (is5e !== false && is5e !== true) {
-        if (!squelch("units5e")) {
-            console.warn(`bad is5e parameter, using DefaultEdition`, is5e);
-        }
-        const DefaultEdition = game.settings.get(game.system.id, "DefaultEdition");
-        is5e = DefaultEdition;
-    }
+    is5e = coerceIs5eOrWarn(is5e);
 
     const roundedDistanceInMeters = is5e ? Math.ceil(distanceInMeters / 2) : Math.ceil(distanceInMeters);
 
