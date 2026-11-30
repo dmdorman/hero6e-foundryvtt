@@ -1193,12 +1193,6 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
         return this.heroValidation.map((m) => `${m.message}${m.example ? ` (e.g. "${m.example}")` : ""}`).join(", ");
     }
 
-    setCarried() {
-        if (this.system.CARRIED && this.system.active === undefined && this.end === 0) {
-            this.system.active ??= true;
-        }
-    }
-
     get canSpread() {
         // Must be a ranged attack and not a beam or already an area of effect attack
         if (!this.isRanged || this.findModsByXmlid("BEAM") || this.aoeAttackParameters) {
@@ -2169,10 +2163,6 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
         return { "system.ablative": 0 };
     }
 
-    async resetAblativeDefense() {
-        return this.update(this.getResetAblativeDefenseData());
-    }
-
     get showClipsReload() {
         // Some things like maneuvers don't typically have CLIPS
         return this.system.chargeModifier?.CLIPS;
@@ -2356,62 +2346,6 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
         }
 
         return recursiveFindByXmlid.call(this, xmlid);
-    }
-
-    findModByHcdId(id, xmlid) {
-        for (const key of HeroSystem6eItem.ItemXmlChildTags) {
-            if (this.system?.[key]) {
-                // Intentionally using == here to take advantage of string/int equality
-                const value = this.system[key].find((o) => o.ID == id);
-                if (value) {
-                    return value;
-                }
-
-                for (const subMod of this.system[key]) {
-                    for (const key2 of HeroSystem6eItem.ItemXmlChildTags) {
-                        if (subMod[key2]) {
-                            const value = subMod[key2].find((o) => o.ID == id);
-                            if (value) {
-                                value;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        ui.notifications.error(`Unable to find ${id}/${xmlid} from ${this.name}.`);
-        return null;
-    }
-
-    async deleteModById(id, xmlid) {
-        for (const key of HeroSystem6eItem.ItemXmlChildTags) {
-            if (this.system?.[key]) {
-                // Intentionally using == here to take advantage of string/int equality
-                const value = this.system[key].find((o) => o.ID == id);
-                if (value) {
-                    this.system[key] = this.system[key].filter((o) => o.ID != id);
-                    await this.update({ system: this.system });
-                    return true;
-                }
-
-                for (const subMod of this.system[key]) {
-                    for (const key2 of HeroSystem6eItem.ItemXmlChildTags) {
-                        if (subMod[key2]) {
-                            const value = subMod[key2].find((o) => o.ID == id);
-                            if (value) {
-                                subMod[key2] = subMod[key2].filter((o) => o.ID != id);
-                                await this.update({ system: this.system });
-                                return true;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        ui.notifications.error(`Unable to delete ${id}/${xmlid} from ${this.name}.`);
-        return false;
     }
 
     get baseInfo() {
@@ -2665,34 +2599,6 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
         return false;
     }
 
-    _postUploadDetails() {
-        // TODO: Should move most of this stuff into prepareData
-        const item = this;
-
-        // Make sure we have an actor (like when creating compendiums)
-        if (!item.actor) {
-            return;
-        }
-
-        const itemEffects = item.effects.find((ae) => ae.flags[game.system.id]?.type !== "adjustment");
-        if (itemEffects) {
-            item.system.active = !itemEffects.disabled;
-        }
-
-        // NOTE: item._id can be null in the case of a temporary/effective item.
-        const actorEffects = item.actor.effects.find((o) => o.origin === item.actor.items.get(item._id)?.uuid);
-        {
-            if (actorEffects) {
-                item.system.active = !actorEffects.disabled;
-            }
-        }
-
-        // Penalty Skill Levels are checked by default
-        if (item.system.XMLID === "PENALTY_SKILL_LEVELS" && this.system.checked === undefined) {
-            this.system.checked = true;
-        }
-    }
-
     rollsToHit() {
         try {
             return (
@@ -2725,16 +2631,6 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
         }
 
         return { row: row.join(" "), description: description.join(" ") };
-    }
-
-    getAllChildren() {
-        let results = [];
-        for (let key of HeroSystem6eItem.ItemXmlChildTags) {
-            if (this.system?.[key]) {
-                results = results.concat(this.system?.[key]);
-            }
-        }
-        return results;
     }
 
     static itemDataFromXml(xml, actor) {
@@ -2878,40 +2774,6 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
         return candidateItems
             .filter((item) => item.system?.PARENTID === this.system.ID)
             .sort((a, b) => (a.sort || 0) - (b.sort || 0));
-    }
-
-    async childItemsFromPack() {
-        if (!this.pack) return [];
-        const pack = game.packs.get(this.pack);
-        if (!pack) return [];
-
-        // 1. Get light index data including system fields and folder structure
-        const index = await pack.getIndex({ fields: ["system.PARENTID", "system.ID", "folder"] });
-
-        const familyIDs = new Set([this.system.ID]);
-        let previousSize = 0;
-
-        // 2. Run the same tree assembly logic over the lightweight index
-        while (familyIDs.size !== previousSize) {
-            previousSize = familyIDs.size;
-            for (const entry of index) {
-                if (entry.system?.PARENTID && familyIDs.has(entry.system.PARENTID)) {
-                    familyIDs.add(entry.system.ID || entry._id);
-                }
-            }
-        }
-        familyIDs.delete(this.system.ID);
-
-        // 3. Filter index entries to match your folder criteria
-        const targetEntries = index.filter(
-            (entry) => familyIDs.has(entry.system?.ID || entry._id) && entry.folder === this.folder?.id, // Index uses folder IDs, not uuids
-        );
-
-        if (targetEntries.length === 0) return [];
-
-        // 4. Only fetch the exact full documents needed from the database
-        const documentPromises = targetEntries.map((entry) => pack.getDocument(entry._id));
-        return Promise.all(documentPromises);
     }
 
     get childIdx() {
@@ -6174,18 +6036,6 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
         }
     }
 
-    _activePointsWithoutExclusionList(exclusionList) {
-        const advantageCostsWithoutExclusions = 1 + this._advantageCostExcludingList(exclusionList);
-        const baseCostWithoutExclusions = this._basePoints + this._addersCost - this._negativeCustomAddersCost;
-
-        // We must round only if we multiply (FRed pg 7, 6e vol 1 pg 12)
-        if (advantageCostsWithoutExclusions !== 1) {
-            return roundFavorPlayerTowardsZero(baseCostWithoutExclusions * advantageCostsWithoutExclusions);
-        } else {
-            return baseCostWithoutExclusions;
-        }
-    }
-
     get _advantagesAffectingDc() {
         let _cost = 0;
 
@@ -6597,45 +6447,6 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
 
         if (this.system.NAME === "") return this.name || this.system.XMLID;
         return `${this.name} [${this.system.XMLID}]`;
-    }
-
-    toXML() {
-        const primaryAttributes = [
-            "XMLID",
-            "ID",
-            "BASECOST",
-            "LEVELS",
-            "ALIAS",
-            "POSITION",
-            "MULTIPLIER",
-            "GRAPHIC",
-            "COLOR",
-            "SFX",
-            "SHOW_ACTIVE_COST",
-            "OPTION",
-            "OPTIONID",
-            "OPTION_ALIAS",
-            "INCLUDE_NOTES_IN_PRINTOUT",
-            "PARENTID",
-            "NAME",
-        ];
-        let primaryXML = "";
-        for (const htmlAttribute of primaryAttributes) {
-            if (this.system[htmlAttribute]) {
-                primaryXML += ` ${htmlAttribute}="${this.system[htmlAttribute]}"`;
-            }
-        }
-        const secondaryAttributes = Object.keys(this.system)
-            .filter((o) => !primaryAttributes.includes(o) && o.match(/^[A-Z]+$/))
-            .sort();
-        let secondaryXML = "";
-        for (const htmlAttribute of secondaryAttributes) {
-            if (this.system[htmlAttribute] && typeof this.system[htmlAttribute] === "string") {
-                secondaryXML += ` ${htmlAttribute}="${this.system[htmlAttribute]}"`;
-            }
-        }
-        const xml = `<${this.system.xmlTag}` + primaryXML + secondaryXML + `></${this.system.xmlTag}>`;
-        return xml;
     }
 
     /**

@@ -31,7 +31,6 @@ import {
     forceReplaceFields,
     getCharacteristicAndMovementInfoArrayForActor,
     getCharacteristicInfoArrayForActor,
-    getPowerInfo,
     squelch,
     tokenEducatedGuess,
     whisperUserTargetsForActor,
@@ -2656,182 +2655,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         });
     }
 
-    // Raw base is insufficient for 5e characters
-    getCharacteristicBase(key) {
-        const powerInfo = getPowerInfo({ xmlid: key.toUpperCase(), actor: this, xmlTag: key.toUpperCase() });
-        const base = powerInfo?.base(this) || 0;
-
-        if (!this.system.is5e) {
-            return base;
-        }
-
-        // TODO: Can this be combined with getCharacteristicAndMovementInfoArrayForActor? See also actor-sheet.mjs changes
-        const specialAutomatonPowers = this.getAutomatonSpecialPowers();
-        const isAutomatonWithNoStun =
-            specialAutomatonPowers.takesNoStunButLosesFunctionOnBody || specialAutomatonPowers.takesNoStun;
-
-        const _str = this.appliedEffects
-            .filter(
-                (o) =>
-                    o.parent instanceof HeroSystem6eItem &&
-                    !["DENSITYINCREASE", "GROWTH"].includes(o.parent.system.XMLID) &&
-                    !o.parent.findModsByXmlid("NOFIGURED"),
-            )
-            .reduce(
-                (partialSum, a) =>
-                    partialSum +
-                    parseInt(a.changes.find((o) => o.key === "system.characteristics.str.max")?.value || 0),
-                0,
-            );
-        const _con = this.appliedEffects
-            .filter(
-                (o) =>
-                    o.parent instanceof HeroSystem6eItem &&
-                    !["DENSITYINCREASE", "GROWTH"].includes(o.parent.system.XMLID) &&
-                    !o.parent.findModsByXmlid("NOFIGURED"),
-            )
-            .reduce(
-                (partialSum, a) =>
-                    partialSum +
-                    parseInt(a.changes.find((o) => o.key === "system.characteristics.con.max")?.value || 0),
-                0,
-            );
-        const _dex = this.appliedEffects
-            .filter(
-                (o) =>
-                    o.parent instanceof HeroSystem6eItem &&
-                    !["DENSITYINCREASE", "GROWTH"].includes(o.parent.system.XMLID) &&
-                    !o.parent.findModsByXmlid("NOFIGURED"),
-            )
-            .reduce(
-                (partialSum, a) =>
-                    partialSum +
-                    parseInt(a.changes.find((o) => o.key === "system.characteristics.dex.max")?.value || 0),
-                0,
-            );
-        const _body = this.appliedEffects
-            .filter(
-                (o) =>
-                    o.parent instanceof HeroSystem6eItem &&
-                    !["DENSITYINCREASE", "GROWTH"].includes(o.parent.system.XMLID) &&
-                    !o.parent.findModsByXmlid("NOFIGURED"),
-            )
-            .reduce(
-                (partialSum, a) =>
-                    partialSum +
-                    parseInt(a.changes.find((o) => o.key === "system.characteristics.body.max")?.value || 0),
-                0,
-            );
-        const _ego = this.appliedEffects
-            .filter(
-                (o) =>
-                    o.parent instanceof HeroSystem6eItem &&
-                    !["DENSITYINCREASE", "GROWTH"].includes(o.parent.system.XMLID) &&
-                    !o.parent.findModsByXmlid("NOFIGURED"),
-            )
-            .reduce(
-                (partialSum, a) =>
-                    partialSum +
-                    parseInt(a.changes.find((o) => o.key === "system.characteristics.ego.max")?.value || 0),
-                0,
-            );
-
-        // TODO: FIXME: This is, but should never be, called with this.system[characteristic] being undefined. Need to reorder the loading
-        //        mechanism to ensure that we do something more similar to a load, transform, and extract pipeline so that we
-        //        not invoked way too many times and way too early.
-        const charBase = function (characteristicUpperCase) {
-            const base =
-                this.system[characteristicUpperCase]?.LEVELS +
-                getPowerInfo({
-                    xmlid: characteristicUpperCase,
-                    actor: this,
-                    xmlTag: characteristicUpperCase,
-                })?.base(this);
-            return base;
-        };
-
-        switch (key.toLowerCase()) {
-            // Physical Defense (PD) STR/5, STR/5 and an extra /3 if the right type of automaton
-            case "pd":
-                return roundFavorPlayerAwayFromZero(
-                    base + Math.round((charBase("STR") + _str) / 5) / (isAutomatonWithNoStun ? 3 : 1),
-                );
-
-            // Energy Defense (ED) CON/5, CON/5 and /3 if the right type of automaton
-            case "ed":
-                return roundFavorPlayerAwayFromZero(
-                    base + Math.round((charBase("CON") + _con) / 5) / (isAutomatonWithNoStun ? 3 : 1),
-                );
-
-            // Speed (SPD) 1 + (DEX/10)   can be fractional
-            case "spd":
-                return base + 1 + parseFloat(parseFloat((charBase("DEX") + _dex) / 10).toFixed(1));
-
-            // Recovery (REC) (STR/5) + (CON/5)
-            case "rec":
-                return base + Math.round((charBase("STR") + _str) / 5) + Math.round((charBase("CON") + _con) / 5);
-
-            // Endurance (END) 2 x CON
-            case "end":
-                return base + Math.round((charBase("CON") + _con) * 2);
-
-            // Stun (STUN) BODY+(STR/2)+(CON/2)
-            case "stun":
-                return (
-                    base +
-                    Math.round(charBase("BODY") + _body) +
-                    Math.round((charBase("STR") + _str) / 2) +
-                    Math.round((charBase("CON") + _con) / 2)
-                );
-
-            // Base OCV & DCV = Attacker’s DEX/3
-            case "ocv":
-            case "dcv":
-                return Math.round((charBase("DEX") + _dex) / 3);
-
-            //Base Ego Combat Value = EGO/3
-            case "omcv":
-            case "dmcv":
-                return Math.round((charBase("EGO") + _ego) / 3);
-
-            case "leaping": {
-                const str = parseInt(charBase("STR") + _str);
-                let value = 0;
-
-                if (str >= 3) value = 0.5;
-                if (str >= 5) value = 1;
-                if (str >= 8) value = 1.5;
-                if (str >= 10) value = 2;
-                if (str >= 13) value = 2.5;
-                if (str >= 15) value = 3;
-                if (str >= 18) value = 3.5;
-                if (str >= 20) value = 4;
-                if (str >= 23) value = 4.5;
-                if (str >= 25) value = 5;
-                if (str >= 28) value = 5.5;
-                if (str >= 30) value = 6;
-                if (str >= 35) value = 7;
-                if (str >= 40) value = 8;
-                if (str >= 45) value = 9;
-                if (str >= 50) value = 10;
-                if (str >= 55) value = 11;
-                if (str >= 60) value = 12;
-                if (str >= 65) value = 13;
-                if (str >= 70) value = 14;
-                if (str >= 75) value = 15;
-                if (str >= 80) value = 16;
-                if (str >= 85) value = 17;
-                if (str >= 90) value = 18;
-                if (str >= 95) value = 19;
-                if (str >= 100) value = 20 + Math.floor((str - 100) / 5);
-
-                return value;
-            }
-        }
-
-        return base;
-    }
-
     getActiveConstantItems() {
         const results = [];
         for (const item of this.items.filter((item) => item.isActive)) {
@@ -3459,21 +3282,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         return visionMaximumDistanceInMeters;
     }
 
-    async _resetCharacteristicsFromHdc() {
-        const changes = {};
-        for (const [key, char] of Object.entries(this.system.characteristics)) {
-            const KEY = key.toUpperCase();
-            if (!this.system[KEY] || !char.baseInfo) {
-                continue;
-            }
-
-            const value = (this.system[KEY].LEVELS || 0) + (char.baseInfo.base?.(this) || 0);
-            changes[`system.characteristics.${key.toLowerCase()}.max`] = value;
-            changes[`system.characteristics.${key.toLowerCase()}.value`] = value;
-        }
-        await this.update(changes);
-    }
-
     getActorCharacterAndActivePoints() {
         // Calculate realCost & Active Points for bought as characteristics
         let characterPointCost = 0;
@@ -3557,19 +3365,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
     get realCost() {
         return this.getActorCharacterAndActivePoints().realCost;
-    }
-
-    pslPenaltyItems(penaltyType) {
-        return this.items.filter((item) => item.pslPenaltyType === penaltyType);
-    }
-
-    pslPenaltyValue(penaltyType) {
-        const psls = this.pslPenaltyItems(penaltyType);
-        const valueSum = psls.reduce(
-            (accumulator, currentValue) => accumulator + parseInt(currentValue.system.LEVELS) || 0,
-            0,
-        );
-        return valueSum;
     }
 
     is5ePreview(template) {
@@ -4102,30 +3897,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
     get activeCslSkills() {
         return this.allCslSkills.filter((item) => item.isActive);
-    }
-
-    get preferredAttacksForCsls() {
-        let results = [];
-
-        // Martial Arts
-        results = [...results, ...this.items.filter((item) => item.isMartialManeuver)];
-
-        // Equipment
-        results = [
-            ...results,
-            ...this.items.filter((item) => item.type === "equipment" && item.baseInfo?.behaviors.includes("to-hit")),
-        ];
-
-        // Powers
-        results = [
-            ...results,
-            ...this.items.filter((item) => item.type === "power" && item.baseInfo?.behaviors.includes("to-hit")),
-        ];
-
-        // Strike
-        results = [...results, ...this.items.filter((item) => item.isCombatManeuver && item.system.XMLID === "STRIKE")];
-
-        return results;
     }
 
     get allPslSkills() {
