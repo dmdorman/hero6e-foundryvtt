@@ -808,6 +808,18 @@ function resolveMovementKey_5_0_4(actor, token) {
 }
 
 /**
+ * Read one movement characteristic node, as the function when 5.0.4 shipped
+ *
+ * @param {HeroSystem6eActor} actor Actor to read.
+ * @param {string} characteristicName Movement characteristic key.
+ *
+ * @returns {object|undefined} The characteristic node, or undefined when the actor stores no such key.
+ */
+function getMovementCharacteristic_5_0_4(actor, characteristicName) {
+    return actor?.system?.characteristics?.[characteristicName.toLowerCase()];
+}
+
+/**
  * List the movement characteristic keys the actor owns, in the order the actor stores them.
  *
  * An actor owns a movement characteristic when its value is greater than zero, so a drained power drops out.
@@ -831,7 +843,7 @@ function ownedMovementKeys_5_0_4(actor) {
 
     return Object.keys(characteristics)
         .filter((key) => movementKeys.includes(key))
-        .filter((key) => (parseInt(actor.getMovementCharacteristic(key)?.value) || 0) > 0);
+        .filter((key) => (parseInt(getMovementCharacteristic_5_0_4(actor, key)?.value) || 0) > 0);
 }
 
 /**
