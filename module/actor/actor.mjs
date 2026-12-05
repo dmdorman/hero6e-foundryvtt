@@ -516,9 +516,9 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
                 // The base term is a fixed config function, so LEVELS is the only patchable term:
                 // setting LEVELS to (effective source - base) makes basePlusLevels read exactly the
                 // effect-adjusted source value.
-                const baseValue = Number(characteristic.baseInfo?.base?.(this) ?? 0);
+                const baseValue = characteristic.baseInfo?.base?.(this) ?? 0;
                 const figuredSourceValue = this._applyActiveEffectChangeEntries(basePlusLevels, figuredEntries);
-                if (Number.isFinite(baseValue) && figuredSourceValue !== basePlusLevels) {
+                if (figuredSourceValue !== basePlusLevels) {
                     patch(`system.${nativeKey}.LEVELS`, figuredSourceValue - baseValue);
                 }
             }
@@ -2645,7 +2645,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             }
         }
 
-        const base = Number(info.base?.(this) ?? characteristic.base ?? 0);
+        const base = info.base?.(this) ?? characteristic.base ?? 0;
         return base + nativeLevels;
     }
 
