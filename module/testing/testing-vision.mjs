@@ -3,6 +3,7 @@ import {
     createQuenchScene,
     deleteQuenchScenes,
     deleteQuenchActor,
+    createQuenchActor,
     waitForNotificationQueueToClear,
 } from "./quench-helper.mjs";
 import { calculateDistanceBetween } from "../utility/range.mjs";
@@ -95,11 +96,12 @@ export function registerVisionTests(quench) {
                     };
 
                     before(async function () {
-                        smellObserver = await foundry.documents.Actor.create({
-                            name: "_Quench Targeting Sense Observer",
-                            type: "pc",
-                            system: { is5e: true },
+                        smellObserver = await createQuenchActor({
+                            quench: this,
+                            is5e: true,
+                            actorType: "pc",
                             img: "icons/svg/sword.svg",
+                            name: "Targeting Sense Observer",
                         });
                         await smellObserver.createEmbeddedDocuments("Item", [
                             {
@@ -119,11 +121,12 @@ export function registerVisionTests(quench) {
                             },
                         ]);
 
-                        plainObserver = await foundry.documents.Actor.create({
-                            name: "_Quench Plain Observer",
-                            type: "pc",
-                            system: { is5e: true },
+                        plainObserver = await createQuenchActor({
+                            quench: this,
+                            is5e: true,
+                            actorType: "pc",
                             img: "icons/svg/sword.svg",
+                            name: "Plain Observer",
                         });
                     });
 
@@ -177,18 +180,20 @@ export function registerVisionTests(quench) {
                             height: 750,
                         });
 
-                        pcActor = await foundry.documents.Actor.create({
-                            name: "_Quench Observer",
-                            type: "pc",
-                            system: { is5e: true },
+                        pcActor = await createQuenchActor({
+                            quench: this,
+                            is5e: true,
+                            actorType: "pc",
                             img: "icons/svg/sword.svg",
+                            name: "Observer",
                         });
 
-                        invisibleActor = await foundry.documents.Actor.create({
-                            name: "_Quench Invisible",
-                            type: "npc",
-                            system: { is5e: false },
+                        invisibleActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "npc",
                             img: "icons/svg/shield.svg",
+                            name: "Invisible",
                         });
 
                         const createdTokens = await quenchScene.createEmbeddedDocuments("Token", [

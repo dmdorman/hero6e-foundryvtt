@@ -365,7 +365,7 @@ export async function migrateWorld() {
         "4.3.11", // This is a second pass at 4.0.26
         lastMigration,
         getAllActorsInGame(),
-        "removing STR placeholder",
+        "Removing STR placeholder",
         async (actor) => await removeStrengthPlaceholderAndCreateActivePropertyAndRemoveHeroicProperty(actor),
     );
 
@@ -373,7 +373,7 @@ export async function migrateWorld() {
         "4.3.11", // This is a second pass at 4.1.13
         lastMigration,
         getAllActorsInGame(),
-        "remove placeholder weapon item",
+        "Remove placeholder weapon item",
         async (actor) => await removePlaceholderWeaponItem(actor),
     );
 
@@ -383,7 +383,7 @@ export async function migrateWorld() {
         "4.3.15",
         lastMigration,
         [Array.from(game.messages)],
-        "reclaiming space from bloated chat messages",
+        "Reclaiming space from bloated chat messages",
         async (messages) => await removeDehydratedManeuverItemFromMessages_4_3_15(messages),
     );
 
@@ -391,7 +391,7 @@ export async function migrateWorld() {
         "5.0.0",
         lastMigration,
         ["run once"],
-        "migrate hit location settings",
+        "Migrate hit location settings",
         async () => await migrateHitLocationSettings_5_0_0(),
     );
 
@@ -400,7 +400,7 @@ export async function migrateWorld() {
         "5.0.0",
         lastMigration,
         ["run once"],
-        "migrate combats to the single combatant tracker",
+        "Migrate combats to the single combatant tracker",
         async () => await migrateCombatsToSingleCombatantTracker(),
     );
 
@@ -410,7 +410,7 @@ export async function migrateWorld() {
         "5.0.0",
         lastMigration,
         ["run once"],
-        "queue global HDC reset",
+        "Queue global HDC reset",
         async () => await game.settings.set(game.system.id, "hdcResetPending", true),
     );
 
@@ -421,7 +421,7 @@ export async function migrateWorld() {
         "5.0.4",
         lastMigration,
         game.scenes.contents.map((scene) => scene.tokens.contents).flat(),
-        "movement action",
+        "Movement action",
         async (token) => await migrateTokenMovementAction_5_0_4(token),
     );
 
@@ -432,6 +432,16 @@ export async function migrateWorld() {
         getAllActorsInGame(),
         "STR penalty on actors without STR",
         async (actor) => await removeStrPenaltiesFromTypesWithoutStr_5_0_4(actor),
+    );
+
+    // 5.0.5 makes the fullHealth(options) parameter required. A stored macro that still calls
+    // fullHealth() now throws on the first option read, so rewrite the call text where it is stored.
+    await migrateToVersion(
+        "5.0.5",
+        lastMigration,
+        await getFullHealthMacros_5_0_5(),
+        "Update fullHealth macro calls",
+        async (entry) => await updateFullHealthMacros_5_0_5(entry),
     );
 
     // Placeholder for notifying GM of items missing XMLID
@@ -549,6 +559,93 @@ async function migrateHitLocationSettings_5_0_0() {
     } else {
         // We already converted so we're good.
     }
+}
+
+// Tests the call, so no `g` flag: a global regex carries lastIndex between calls and would skip a hit.
+// The `\s*` before the parenthesis covers a hand-typed `.fullHealth ()` or a call broken across lines.
+const FULL_HEALTH_CALL_5_0_5 = /\.fullHealth\s*\(\s*\)/;
+
+/**
+ * Collect every stored macro that calls fullHealth with no argument.
+ *
+ * Two copies exist. `game.macros` holds the one the sidebar and the hotbars run. A world compendium
+ * holds the copy that feeds new drags onto the bar, and pack documents are absent from `game.macros`,
+ * so this reads `game.packs` as well. Module and system packs are read-only from the client, so they
+ * stay as authored and get fixed in source instead.
+ *
+ * @returns {Promise<Array<{pack: CompendiumCollection|null, macro: Macro}>>} One entry per macro that
+ *     needs a rewrite. `pack` is null when the world holds the macro.
+ */
+async function getFullHealthMacros_5_0_5() {
+    const entries = game.macros.contents
+        .filter((macro) => FULL_HEALTH_CALL_5_0_5.test(macro.command ?? ""))
+        .map((macro) => ({ pack: null, macro }));
+
+    for (const pack of game.packs) {
+        if (pack.documentName !== "Macro" || pack.metadata.packageType !== "world") {
+            continue;
+        }
+
+        const macros = await pack.getDocuments();
+        for (const macro of macros) {
+            if (FULL_HEALTH_CALL_5_0_5.test(macro.command ?? "")) {
+                entries.push({ pack, macro });
+            }
+        }
+    }
+
+    return entries;
+}
+
+/**
+ * Rewrite one stored macro fullHealth() -> fullHealth({})
+ *
+ * @param {{pack: CompendiumCollection|null, macro: Macro}} entry The macro, plus the world pack that
+ *     holds it, or null when the world holds it.
+ * @returns {Promise<void>}
+ */
+async function updateFullHealthMacros_5_0_5({ pack, macro }) {
+    const command = macro.command ?? "";
+    const migrated = command.replace(/\.fullHealth\s*\(\s*\)/g, ".fullHealth({})");
+
+    if (migrated === command) {
+        return;
+    }
+
+    const wasLocked = pack?.locked ?? false;
+    if (wasLocked) {
+        await pack.configure({ locked: false });
+    }
+
+    try {
+        await macro.update({ command: migrated });
+    } finally {
+        if (wasLocked) {
+            await pack.configure({ locked: true });
+        }
+    }
+
+    const where = pack ? pack.collection : "world sidebar";
+    console.log(`Migration 5.0.5 rewrote the fullHealth call in ${where} / ${macro.name}`);
+}
+
+/**
+ * Repair every stored macro that calls fullHealth with no argument.
+ *
+ * The world migration runs the same collector and rewriter through `migrateToVersion`, keyed to 5.0.5.
+ * This entry point lets a GM repair macros on demand instead of waiting for the version bump that
+ * triggers a migration.
+ *
+ * @returns {Promise<number>} How many stored macros were rewritten.
+ */
+export async function updateFullHealthMacros() {
+    const entries = await getFullHealthMacros_5_0_5();
+
+    for (const entry of entries) {
+        await updateFullHealthMacros_5_0_5(entry);
+    }
+
+    return entries.length;
 }
 
 /**

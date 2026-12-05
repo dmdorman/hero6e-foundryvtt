@@ -1267,7 +1267,7 @@ export function registerMovementModeTests(quench) {
                             name: "HUD Click 5e",
                             actorType: "pc",
                         });
-                        await actor.fullHealth();
+                        await actor.fullHealth({});
                         await actor.updateCharacteristics([
                             ["flight", { value: 20 }],
                             ["gliding", { value: 10 }],

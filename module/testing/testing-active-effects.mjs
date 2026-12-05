@@ -1,14 +1,12 @@
 import { _startIfIsAContinuingCharge, HeroSystem6eItem } from "../item/item.mjs";
 import { activeEffectChanges } from "../utility/active-effects.mjs";
-import { getPowerInfo } from "../utility/util.mjs";
+import { expireEffects, getPowerInfo } from "../utility/util.mjs";
 import { createQuenchActor, deleteQuenchActor, setQuenchTimeout } from "./quench-helper.mjs";
 import {
     getCharacteristicMaxFromActor,
     getCharacteristicValueFromActor,
     updateCharacteristicPropertiesOnActor,
 } from "./characteristic-assertions.mjs";
-
-const { Actor } = foundry.documents;
 
 /**
  * Value an effect contributes to a characteristic's max.
@@ -72,19 +70,19 @@ export function registerItemActiveEffectSyncTests(quench) {
                 setQuenchTimeout(this, 20000);
 
                 describe("Item ActiveEffect Sync", function () {
-                    let testActor = null;
+                    let testActor;
 
-                    before(async () => {
-                        testActor = await Actor.create({
-                            name: "_Quench AE Sync",
-                            type: "pc",
-                            system: { is5e: false },
+                    before(async function () {
+                        testActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
+                            name: "AE Sync",
                         });
                     });
 
-                    after(async () => {
-                        await testActor?.delete();
-                        testActor = null;
+                    after(async function () {
+                        await deleteQuenchActor({ quench: this, actor: testActor });
                     });
 
                     it("Should update a movement power's existing effect through system.changes when LEVELS change", async function () {
@@ -371,70 +369,124 @@ export function registerItemActiveEffectSyncTests(quench) {
                     });
                 });
 
-                describe("Natural Healing on a disabled effect", function () {
-                    let testActor = null;
+                describe("Natural Healing", function () {
+                    describe("Disabled effect", function () {
+                        let testActor = null;
 
-                    before(async () => {
-                        testActor = await Actor.create({
-                            name: "_Quench Natural Healing",
-                            type: "pc",
-                            system: { is5e: false },
+                        before(async function () {
+                            testActor = await createQuenchActor({ quench: this, is5e: false, actorType: "pc" });
+                        });
+
+                        after(async function () {
+                            await deleteQuenchActor({ quench: this, actor: testActor });
+                        });
+
+                        const findNaturalBodyHealing = () =>
+                            testActor.effects.find((ae) => ae.flags[game.system.id]?.XMLID === "naturalBodyHealing");
+
+                        // Mirrors setNaturalHealing's own rate formula (module/actor/actor.mjs) so the
+                        // test can assert an exact refreshed value, not just "it changed".
+                        const secondsPerBodyForRec = (recValue) => Math.floor(2.628e6 / Math.max(1, recValue));
+
+                        it("refreshes a disabled effect's rate instead of duplicating it, then deletes it on full BODY", async function () {
+                            const bodyMax = getCharacteristicMaxFromActor(testActor, "BODY");
+                            assert.ok(bodyMax > 0, "Actor starts with a positive BODY max.");
+                            const originalRec = getCharacteristicValueFromActor(testActor, "REC");
+
+                            // Damage BODY: setNaturalHealing's create branch runs
+                            await updateCharacteristicPropertiesOnActor(testActor, "BODY", { value: bodyMax - 1 });
+
+                            let naturalBodyHealing = findNaturalBodyHealing();
+                            assert.ok(naturalBodyHealing, "Natural healing effect created while BODY is below max.");
+
+                            await naturalBodyHealing.update({ disabled: true });
+                            assert.ok(findNaturalBodyHealing().disabled, "Effect is now disabled.");
+
+                            // Retrigger setNaturalHealing with a different REC so a refreshed rate is
+                            // distinguishable from the original; the lookup (unlike core's
+                            // temporaryEffects) must still find the disabled effect.
+                            const newRec = originalRec + 20;
+                            await updateCharacteristicPropertiesOnActor(testActor, "REC", { value: newRec });
+
+                            const afterRetrigger = testActor.effects.filter(
+                                (ae) => ae.flags[game.system.id]?.XMLID === "naturalBodyHealing",
+                            );
+                            assert.strictEqual(afterRetrigger.length, 1, "No duplicate created for a disabled effect.");
+                            assert.ok(
+                                afterRetrigger[0].disabled,
+                                "Effect was updated in place, not recreated (still disabled).",
+                            );
+                            assert.strictEqual(
+                                afterRetrigger[0].duration.seconds,
+                                secondsPerBodyForRec(newRec),
+                                "Healing rate refreshed to reflect the new REC.",
+                            );
+
+                            // Restore BODY to full: the delete branch must fire even though the effect is disabled
+                            await updateCharacteristicPropertiesOnActor(testActor, "BODY", { value: bodyMax });
+
+                            assert.notOk(
+                                findNaturalBodyHealing(),
+                                "Disabled natural healing effect deleted once BODY returns to full.",
+                            );
                         });
                     });
 
-                    after(async () => {
-                        await testActor?.delete();
-                        testActor = null;
-                    });
+                    describe("BODY tick recovery", function () {
+                        let testActor;
 
-                    const findNaturalBodyHealing = () =>
-                        testActor.effects.find((ae) => ae.flags[game.system.id]?.XMLID === "naturalBodyHealing");
+                        before(async function () {
+                            testActor = await createQuenchActor({ quench: this, is5e: false, actorType: "pc" });
+                        });
 
-                    // Mirrors setNaturalHealing's own rate formula (module/actor/actor.mjs) so the
-                    // test can assert an exact refreshed value, not just "it changed".
-                    const secondsPerBodyForRec = (recValue) => Math.floor(2.628e6 / Math.max(1, recValue));
+                        after(async function () {
+                            await deleteQuenchActor({ quench: this, actor: testActor });
+                        });
 
-                    it("refreshes a disabled effect's rate instead of duplicating it, then deletes it on full BODY", async function () {
-                        const bodyMax = getCharacteristicMaxFromActor(testActor, "BODY");
-                        assert.ok(bodyMax > 0, "Actor starts with a positive BODY max.");
-                        const originalRec = getCharacteristicValueFromActor(testActor, "REC");
+                        const findHealingEffect = () =>
+                            testActor.effects.find((ae) => ae.flags[game.system.id]?.XMLID === "naturalBodyHealing");
 
-                        // Damage BODY: setNaturalHealing's create branch runs
-                        await updateCharacteristicPropertiesOnActor(testActor, "BODY", { value: bodyMax - 1 });
+                        // One BODY returns per elapsed interval. A month of world time is impractical, so the
+                        // test re-arms start.time to put the next interval due (util.mjs re-arms it the same way
+                        // after each tick).
+                        const makeHealingDue = async () => {
+                            const effect = findHealingEffect();
+                            await effect.update({ "start.time": game.time.worldTime - effect.duration.seconds - 1 });
+                        };
 
-                        let naturalBodyHealing = findNaturalBodyHealing();
-                        assert.ok(naturalBodyHealing, "Natural healing effect created while BODY is below max.");
+                        it("heals one BODY per elapsed interval and stops at maximum", async function () {
+                            const bodyMax = getCharacteristicMaxFromActor(testActor, "BODY");
 
-                        await naturalBodyHealing.update({ disabled: true });
-                        assert.ok(findNaturalBodyHealing().disabled, "Effect is now disabled.");
+                            // Losing BODY makes setNaturalHealing create the per-interval healing effect.
+                            await updateCharacteristicPropertiesOnActor(testActor, "BODY", { value: bodyMax - 2 });
+                            assert.ok(findHealingEffect(), "Healing effect created while BODY sits below maximum.");
 
-                        // Retrigger setNaturalHealing with a different REC so a refreshed rate is
-                        // distinguishable from the original; the lookup (unlike core's
-                        // temporaryEffects) must still find the disabled effect.
-                        const newRec = originalRec + 20;
-                        await updateCharacteristicPropertiesOnActor(testActor, "REC", { value: newRec });
+                            // A fresh interval has not elapsed, so this pass must heal nothing.
+                            await expireEffects(testActor, "segment");
+                            assert.equal(
+                                getCharacteristicValueFromActor(testActor, "BODY"),
+                                bodyMax - 2,
+                                "No BODY returns before the interval elapses.",
+                            );
 
-                        const afterRetrigger = testActor.effects.filter(
-                            (ae) => ae.flags[game.system.id]?.XMLID === "naturalBodyHealing",
-                        );
-                        assert.strictEqual(afterRetrigger.length, 1, "No duplicate created for a disabled effect.");
-                        assert.ok(
-                            afterRetrigger[0].disabled,
-                            "Effect was updated in place, not recreated (still disabled).",
-                        );
-                        assert.strictEqual(
-                            afterRetrigger[0].duration.seconds,
-                            secondsPerBodyForRec(newRec),
-                            "Healing rate refreshed to reflect the new REC.",
-                        );
+                            await makeHealingDue();
+                            await expireEffects(testActor, "segment");
+                            assert.equal(
+                                getCharacteristicValueFromActor(testActor, "BODY"),
+                                bodyMax - 1,
+                                "One BODY returns per elapsed interval.",
+                            );
+                            assert.ok(findHealingEffect(), "Healing effect stays while BODY stays below maximum.");
 
-                        // Restore BODY to full: the delete branch must fire even though the effect is disabled
-                        await updateCharacteristicPropertiesOnActor(testActor, "BODY", { value: bodyMax });
-
-                        assert.notOk(
-                            findNaturalBodyHealing(),
-                            "Disabled natural healing effect deleted once BODY returns to full.",
-                        );
+                            await makeHealingDue();
+                            await expireEffects(testActor, "segment");
+                            assert.equal(
+                                getCharacteristicValueFromActor(testActor, "BODY"),
+                                bodyMax,
+                                "BODY reaches its maximum.",
+                            );
+                            assert.notOk(findHealingEffect(), "Healing effect ends once BODY reaches maximum.");
+                        });
                     });
                 });
             });

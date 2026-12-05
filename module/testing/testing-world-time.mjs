@@ -1,12 +1,10 @@
-import { setQuenchTimeout } from "./quench-helper.mjs";
+import { createQuenchActor, deleteQuenchActor, setQuenchTimeout } from "./quench-helper.mjs";
 import { getAndSetGameSetting } from "../settings/settings-helpers.mjs";
 import {
     getCharacteristicMaxFromActor,
     getCharacteristicValueFromActor,
     updateMultipleCharacteristicsOnActor,
 } from "./characteristic-assertions.mjs";
-
-const { Actor } = foundry.documents;
 
 /**
  * Registers tests for the updateWorldTime pipeline: out-of-combat recovery (including
@@ -53,17 +51,17 @@ export function registerWorldTimeRecoveryAndExpiryTests(quench) {
                     await getAndSetGameSetting("automation", originalAutomation);
                 });
 
-                beforeEach(async () => {
-                    testActor = await Actor.create({
-                        name: "_Quench World Time Target",
-                        type: "pc",
-                        system: { is5e: false },
+                beforeEach(async function () {
+                    testActor = await createQuenchActor({
+                        quench: this,
+                        is5e: false,
+                        actorType: "pc",
+                        name: "World Time",
                     });
                 });
 
-                afterEach(async () => {
-                    await testActor?.delete();
-                    testActor = null;
+                afterEach(async function () {
+                    await deleteQuenchActor({ quench: this, actor: testActor });
                 });
 
                 it("Should recover STUN/END every 12 seconds out of combat, banking remainder seconds", async function () {

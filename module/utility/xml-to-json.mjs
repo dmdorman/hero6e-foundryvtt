@@ -41,7 +41,7 @@ export function xmlToJsonNode(json, children) {
             if (child.attributes.length > 0) {
                 try {
                     jsonChild.xmlTag = tagName;
-                    jsonChild._hdcXml = new XMLSerializer().serializeToString(child); //new XMLSerializer().serializeToString(child.cloneNode());
+                    jsonChild._hdcXml = new XMLSerializer().serializeToString(child);
                 } catch (e) {
                     console.error(e);
                 }

@@ -2,7 +2,7 @@ import { performAdjustment } from "../actor/actor-adjustment.mjs";
 import { expireEffects, getPowerInfo } from "../utility/util.mjs";
 import { HeroSystem6eItem } from "../item/item.mjs";
 import { _onApplyAdjustmentToSpecificToken } from "../item/item-attack.mjs";
-import { setQuenchTimeout } from "./quench-helper.mjs";
+import { createQuenchActor, deleteQuenchActor, setQuenchTimeout } from "./quench-helper.mjs";
 import {
     getCharacteristicMaxFromActor,
     getCharacteristicFromActor,
@@ -10,8 +10,6 @@ import {
     updateCharacteristicPropertiesOnActor,
     updateMultipleCharacteristicsOnActor,
 } from "./characteristic-assertions.mjs";
-
-const { Actor } = foundry.documents;
 
 /**
  * Registers the Aid power fade evaluation test batch with Quench.
@@ -66,12 +64,13 @@ export function registerAdjustmentPowerFadeMatrixTests(quench) {
                     });
 
                     // Clean database initialization sweep shared uniformly across all blocks
-                    beforeEach(async () => {
+                    beforeEach(async function () {
                         // 1. Instantiate parent Actor
-                        testActor = await Actor.create({
-                            name: "Quench Test Target",
-                            type: "pc",
-                            system: { is5e: false },
+                        testActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
+                            name: "Aid Target",
                         });
 
                         const aidPowerInfo = getPowerInfo({ xmlid: "AID", actor: testActor });
@@ -111,19 +110,16 @@ export function registerAdjustmentPowerFadeMatrixTests(quench) {
                     });
 
                     // Strict resource disposal hook shared uniformly across all blocks
-                    afterEach(async () => {
+                    afterEach(async function () {
                         if (originalConsoleWarn) {
                             console.warn = originalConsoleWarn;
                         }
+
                         if (testTokenDoc) {
                             await testTokenDoc.delete();
                             testTokenDoc = null;
                         }
-                        if (testActor) {
-                            await testActor.delete();
-                            testActor = null;
-                        }
-                        createdItem = null;
+                        await deleteQuenchActor({ quench: this, actor: testActor });
 
                         // Reset worldTime back to the pristine session anchor baseline
                         const timeDelta = originalSessionTime - game.time.worldTime;
@@ -1127,12 +1123,13 @@ export function registerAdjustmentPowerFadeMatrixTests(quench) {
                         }
                     };
 
-                    beforeEach(async () => {
+                    beforeEach(async function () {
                         baselineWorldTime = game.time.worldTime;
-                        drainActor = await Actor.create({
-                            name: "Quench Test Drain Target",
-                            type: "pc",
-                            system: { is5e: true },
+                        drainActor = await createQuenchActor({
+                            quench: this,
+                            is5e: true,
+                            actorType: "pc",
+                            name: "Drain Target",
                         });
                         const drainXml = `
                         <POWER XMLID="DRAIN" ID="17661${Math.floor(Math.random() * 100000000)}" BASECOST="0.0" LEVELS="1" ALIAS="Drain" POSITION="1" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="Drain BODY" INPUT="BODY" USESTANDARDEFFECT="No" QUANTITY="1" AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes">
@@ -1147,11 +1144,8 @@ export function registerAdjustmentPowerFadeMatrixTests(quench) {
                         );
                     });
 
-                    afterEach(async () => {
-                        if (drainActor) {
-                            await drainActor.delete();
-                            drainActor = null;
-                        }
+                    afterEach(async function () {
+                        await deleteQuenchActor({ quench: this, actor: drainActor });
                         drainItem = null;
                         const timeDelta = baselineWorldTime - game.time.worldTime;
                         if (timeDelta !== 0) {
@@ -1310,19 +1304,17 @@ export function registerAdjustmentPowerFadeMatrixTests(quench) {
                 describe("Healing application", function () {
                     let healActor = null;
 
-                    beforeEach(async () => {
-                        healActor = await Actor.create({
-                            name: "Quench Test Healing Target",
-                            type: "pc",
-                            system: { is5e: true },
+                    beforeEach(async function () {
+                        healActor = await createQuenchActor({
+                            quench: this,
+                            is5e: true,
+                            actorType: "pc",
+                            name: "Healing Target",
                         });
                     });
 
-                    afterEach(async () => {
-                        if (healActor) {
-                            await healActor.delete();
-                            healActor = null;
-                        }
+                    afterEach(async function () {
+                        await deleteQuenchActor({ quench: this, actor: healActor });
                     });
 
                     async function makeHealItem() {

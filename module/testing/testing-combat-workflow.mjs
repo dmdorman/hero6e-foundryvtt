@@ -3,6 +3,7 @@ import {
     waitForTokenDrawn,
     setQuenchTimeout,
     waitForNotificationQueueToClear,
+    createQuenchActor,
     createQuenchScene,
     deleteQuenchScenes,
     deleteQuenchActor,
@@ -10,8 +11,6 @@ import {
 import { getPowerInfo } from "../utility/util.mjs";
 import { getCharacteristicValueFromActor } from "./characteristic-assertions.mjs";
 import { getAndSetGameSetting, getAndSetGameSettingCore } from "../settings/settings-helpers.mjs";
-
-const { Actor } = foundry.documents;
 
 export function registerEndToEndCombatExecutionTests(quench) {
     quench.registerBatch(
@@ -144,15 +143,17 @@ export function registerEndToEndCombatExecutionTests(quench) {
 
                         quenchScene = await createQuenchScene({ quench: this });
 
-                        attackerActor = await Actor.create(
-                            {
-                                name: "_Quench_Attacker",
-                                type: "pc",
-
-                                img: "icons/svg/sword.svg",
-                            },
-                            { is5e: false },
-                        );
+                        // This suite rolls attack maneuvers, so both fixtures need the free items a
+                        // real actor gets, STRIKE above all. They arrive in the creation write, so the
+                        // unlinked tokens below snapshot them and beforeEach restores a playable actor.
+                        attackerActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
+                            name: "Attacker",
+                            img: "icons/svg/sword.svg",
+                            createFreeStuff: true,
+                        });
 
                         const itemsToCreate = [];
 
@@ -188,14 +189,14 @@ export function registerEndToEndCombatExecutionTests(quench) {
 
                         await attackerActor.createEmbeddedDocuments("Item", itemsToCreate);
 
-                        defenderActor = await Actor.create(
-                            {
-                                name: "_Quench_Defender",
-                                type: "pc",
-                                img: "icons/svg/shield.svg",
-                            },
-                            { is5e: false },
-                        );
+                        defenderActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
+                            name: "Defender",
+                            img: "icons/svg/shield.svg",
+                            createFreeStuff: true,
+                        });
 
                         [attackerTokenDoc] = await quenchScene.createEmbeddedDocuments("Token", [
                             await attackerActor.getTokenDocument({ x: 100, y: 100, actorLink: false }),
@@ -216,12 +217,8 @@ export function registerEndToEndCombatExecutionTests(quench) {
                     after(async function () {
                         game.user.targets.clear();
                         await deleteQuenchScenes();
-                        if (attackerActor) {
-                            await deleteQuenchActor({ quench: this, actor: attackerActor });
-                        }
-                        if (defenderActor) {
-                            await deleteQuenchActor({ quench: this, actor: defenderActor });
-                        }
+                        await deleteQuenchActor({ quench: this, actor: attackerActor });
+                        await deleteQuenchActor({ quench: this, actor: defenderActor });
                         await getAndSetGameSettingCore("scrollingStatusText", originalScrollingTextPreference);
                         await getAndSetGameSetting("hit locations", originalHitLocations);
                     });

@@ -64,11 +64,13 @@ function quenchTitlePath(context) {
  * @param {string} options.actorType One of `CONFIG.HERO.creatableActorTypes`.
  * @param {string} [options.name] Fixture name. Defaults to the XML `CHARACTER_NAME`.
  * @param {string} [options.img] Actor image.
+ * @param {boolean} [options.createFreeStuff] Add the free items a fresh player actor gets. Omit it for
+ *                                            a bare fixture actor.
  * @returns {Promise<HeroSystem6eActor>} The created actor, with the export uploaded.
  * @throws {Error} When `is5e` or `actorType` is missing, when no document was created, when the
  *                 upload states another edition, or when the finished actor is another type.
  */
-export async function createQuenchActor({ quench, contents, is5e, actorType: type, name, img }) {
+export async function createQuenchActor({ quench, contents, is5e, actorType: type, name, img, createFreeStuff }) {
     const CHARACTER_NAME = contents?.match(/CHARACTER_NAME=".*?"/)?.[0];
     name ??= CHARACTER_NAME?.match(/CHARACTER_NAME="(.*?)"/)?.[1] || "";
 
@@ -89,7 +91,7 @@ export async function createQuenchActor({ quench, contents, is5e, actorType: typ
             type,
             img,
         },
-        { is5e, quenchCreate: true },
+        { is5e, skipFreeStuff: !createFreeStuff },
     );
 
     if (!actor) {
@@ -121,7 +123,8 @@ export async function createQuenchActor({ quench, contents, is5e, actorType: typ
 
     // PH: FIXME: This is done as a part of the uploadFromXml... why do we need to do it here? Is it needed only for
     // where we create via itemDataFromXml? It creates one failure which indicates incorrect code.
-    await actor.fullHealth();
+    // Heal silently. Fixture bookkeeping posts no STUN or BODY card to the run log.
+    await actor.fullHealth({ hideChatMessage: true });
 
     return actor;
 }

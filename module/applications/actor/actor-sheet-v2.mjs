@@ -276,7 +276,7 @@ export class HeroSystemActorSheetV2 extends HeroAppMixin(HandlebarsApplicationMi
 
         switch (action) {
             case "fullHealth":
-                return this.actor.fullHealth();
+                return this.actor.fullHealth({});
             case "restore":
                 return this.actor.restoreUnlinkedActorToMatchPrototype();
             case "reset":

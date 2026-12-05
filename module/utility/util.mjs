@@ -515,9 +515,8 @@ export async function expireEffects(actor, expiresOn) {
             } else if (ae.flags[game.system.id]?.XMLID === "naturalBodyHealing") {
                 const healingActor = ae.target || actor;
                 const bodyNode = healingActor.getCharacteristic("body");
-                let bodyValue = parseInt(bodyNode.value);
-                let bodyMax = parseInt(bodyNode.max);
-                bodyValue = Math.min(bodyValue + 1, bodyMax);
+                const bodyValue = Math.min(bodyNode.value + 1, bodyNode.max);
+                const bodyMax = bodyNode.max;
 
                 await healingActor.update({
                     "system.characteristics.body.value": bodyValue,
