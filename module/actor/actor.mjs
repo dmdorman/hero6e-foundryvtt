@@ -1921,10 +1921,18 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         });
     }
 
+    /**
+     * Lift text, running-throw distance, and lift weight for a STR amount.
+     *
+     * @param {number} [str] - STR to look up. Defaults to this actor's current STR value.
+     *
+     * @returns {{strLiftText: string, strThrow: number, strLiftKg: number|string}} Lift text, throw in system units,
+     *   and lift in kilograms. `strLiftKg` answers a string when `strLiftText` ends in "kg".
+     */
     strDetails(str) {
         let strLiftText = "0kg";
         let strRunningThrow = 0;
-        const value = Number.isFinite(Number(str)) ? Number(str) : this.getCharacteristic("str")?.value;
+        const value = str ?? this.getCharacteristic("str")?.value;
 
         if (value >= 105) {
             strLiftText = `${50 + Math.floor((value - 105) / 5) * 25} ktons`;
