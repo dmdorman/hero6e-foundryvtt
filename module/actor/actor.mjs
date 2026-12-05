@@ -496,7 +496,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             // (safeCharacteristicValue), so that is the property patched.
             if (calculatedSourceKeys.has(key)) {
                 const calculatedSourceValue = this._applyActiveEffectChangeEntries(basePlusLevels, nonItemEntries);
-                if (calculatedSourceValue !== Number(characteristic.value ?? 0)) {
+                if (calculatedSourceValue !== (characteristic.value ?? 0)) {
                     patch(`system.characteristics.${key}.value`, calculatedSourceValue);
                 }
             }
