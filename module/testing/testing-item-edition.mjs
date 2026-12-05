@@ -1,7 +1,7 @@
 import { HeroSystem6eItem } from "../item/item.mjs";
-import { setQuenchTimeout } from "./quench-helper.mjs";
+import { createQuenchActor, deleteQuenchActor, setQuenchTimeout } from "./quench-helper.mjs";
 
-const { Actor, Item } = foundry.documents;
+const { Item } = foundry.documents;
 
 export function registerItemEditionAndTypeConversionTests(quench) {
     quench.registerBatch(
@@ -18,21 +18,19 @@ export function registerItemEditionAndTypeConversionTests(quench) {
                 const worldItems = [];
 
                 before(async function () {
-                    quenchActor6e = await Actor.create({
-                        name: "_Quench_Edition_Tester",
-                        type: "pc",
+                    quenchActor6e = await createQuenchActor({
+                        quench: this,
+                        is5e: false,
+                        actorType: "pc",
                         img: "icons/svg/mystery-man.svg",
-                        system: {
-                            is5e: false,
-                        },
+                        name: "Edition Tester",
                     });
-                    quenchAutomaton6e = await Actor.create({
-                        name: "_Quench_Edition_Automaton",
-                        type: "automaton",
+                    quenchAutomaton6e = await createQuenchActor({
+                        quench: this,
+                        is5e: false,
+                        actorType: "automaton",
                         img: "icons/svg/mystery-man.svg",
-                        system: {
-                            is5e: false,
-                        },
+                        name: "Edition Automaton",
                     });
                 });
 
@@ -40,8 +38,8 @@ export function registerItemEditionAndTypeConversionTests(quench) {
                     for (const item of worldItems) {
                         await item.delete();
                     }
-                    if (quenchActor6e) await quenchActor6e.delete();
-                    if (quenchAutomaton6e) await quenchAutomaton6e.delete();
+                    await deleteQuenchActor({ quench: this, actor: quenchActor6e });
+                    await deleteQuenchActor({ quench: this, actor: quenchAutomaton6e });
                 });
 
                 it("World item creation preserves the item's 5e edition (#4478)", async function () {

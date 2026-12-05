@@ -216,12 +216,8 @@ export function registerEndToEndCombatExecutionTests(quench) {
                     after(async function () {
                         game.user.targets.clear();
                         await deleteQuenchScenes();
-                        if (attackerActor) {
-                            await deleteQuenchActor({ quench: this, actor: attackerActor });
-                        }
-                        if (defenderActor) {
-                            await deleteQuenchActor({ quench: this, actor: defenderActor });
-                        }
+                        await deleteQuenchActor({ quench: this, actor: attackerActor });
+                        await deleteQuenchActor({ quench: this, actor: defenderActor });
                         await getAndSetGameSettingCore("scrollingStatusText", originalScrollingTextPreference);
                         await getAndSetGameSetting("hit locations", originalHitLocations);
                     });

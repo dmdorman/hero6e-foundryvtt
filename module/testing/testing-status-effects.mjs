@@ -5,6 +5,8 @@ import {
     setQuenchTimeout,
     createQuenchScene,
     deleteQuenchScenes,
+    createQuenchActor,
+    deleteQuenchActor,
     waitForNotificationQueueToClear,
 } from "./quench-helper.mjs";
 import {
@@ -85,10 +87,12 @@ export function registerStatusEffectsLogicTests(quench) {
 
                         effectsObj = HeroSystem6eActorActiveEffects.statusEffectsObj;
 
-                        quenchActor = await Actor.create({
-                            name: "_Quench_Status_Tester",
-                            type: "pc",
+                        quenchActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
                             img: "icons/svg/mystery-man.svg",
+                            name: "Status Tester",
                         });
                     });
 
@@ -495,11 +499,12 @@ export function registerStatusEffectsLogicTests(quench) {
                     });
 
                     it("Prone halves DCV value as well as max on 6e", async function () {
-                        const actor6e = await Actor.create({
-                            name: "_Quench_6e_Prone_Tester",
-                            type: "pc",
+                        const actor6e = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
                             img: "icons/svg/mystery-man.svg",
-                            system: { is5e: false },
+                            name: "6e Prone Tester",
                         });
 
                         try {
@@ -792,10 +797,12 @@ export function registerStatusEffectsLogicTests(quench) {
 
                     it("builds priority-sorted, grouped row entries", async function () {
                         const effectsObj = HeroSystem6eActorActiveEffects.statusEffectsObj;
-                        const trackerActor = await Actor.create({
-                            name: "_Quench_Tracker_Effects",
-                            type: "pc",
+                        const trackerActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
                             img: "icons/svg/mystery-man.svg",
+                            name: "Tracker Effects",
                         });
                         try {
                             await trackerActor.toggleStatusEffect(effectsObj.proneEffect.id, { active: true });
@@ -883,11 +890,12 @@ export function registerStatusEffectsLogicTests(quench) {
                         ]);
 
                     before(async function () {
-                        quenchActor = await Actor.create({
-                            name: "_Quench_AE_Application",
-                            type: "pc",
+                        quenchActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
                             img: "icons/svg/mystery-man.svg",
-                            system: { is5e: false },
+                            name: "AE Application",
                         });
                         naturalDcvMax = getCharacteristicMaxFromActor(quenchActor, "DCV");
                         assert.ok(naturalDcvMax > 0, "Actor starts with a positive DCV max.");
@@ -901,8 +909,7 @@ export function registerStatusEffectsLogicTests(quench) {
                     });
 
                     after(async function () {
-                        await quenchActor?.delete();
-                        quenchActor = null;
+                        await deleteQuenchActor({ quench: this, actor: quenchActor });
                     });
 
                     it("The most severe halving supersedes a milder one", async function () {

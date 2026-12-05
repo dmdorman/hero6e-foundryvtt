@@ -1,6 +1,6 @@
 import { forceReplaceFields } from "../utility/util.mjs";
 import { createCharacteristicAssertions } from "./characteristic-assertions.mjs";
-import { setQuenchTimeout } from "./quench-helper.mjs";
+import { createQuenchActor, deleteQuenchActor, setQuenchTimeout } from "./quench-helper.mjs";
 
 const { Actor, Item } = foundry.documents;
 
@@ -22,17 +22,17 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                         const targetTypes = Actor.TYPES.filter((t) => t !== "base");
 
                         before(async function () {
-                            quenchActor = await Actor.create({
-                                name: "_Quench_Attacker",
-                                type: "pc",
+                            quenchActor = await createQuenchActor({
+                                quench: this,
+                                is5e: false,
+                                actorType: "pc",
                                 img: "icons/svg/sword.svg",
+                                name: "Attacker",
                             });
                         });
 
                         after(async function () {
-                            if (quenchActor) {
-                                await quenchActor.delete();
-                            }
+                            await deleteQuenchActor({ quench: this, actor: quenchActor });
                         });
 
                         it("Custom system _changeType", async function () {
@@ -73,10 +73,12 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                     let quenchActor = null;
 
                     before(async function () {
-                        quenchActor = await Actor.create({
-                            name: "_Quench_StrPenalty",
-                            type: "pc",
+                        quenchActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
                             img: "icons/svg/sword.svg",
+                            name: "STR Penalty",
                         });
                         await characteristicAssertions.updateCharacteristicPropertiesOnActor(quenchActor, "STR", {
                             value: 0,
@@ -84,9 +86,7 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                     });
 
                     after(async function () {
-                        if (quenchActor) {
-                            await quenchActor.delete();
-                        }
+                        await deleteQuenchActor({ quench: this, actor: quenchActor });
                     });
 
                     it("pc at STR 0 holds the STR 0 penalty", function () {
