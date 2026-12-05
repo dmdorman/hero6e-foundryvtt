@@ -46,7 +46,12 @@ const { Actor } = foundry.documents;
  * @extends {Actor}
  */
 export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
-    /** @inheritdoc */
+    /**
+     * @inheritdoc
+     *
+     * Operation options this implementation adds:
+     * - `skipFreeStuff` (create): omit the free items a fresh actor normally gets for creation speed.
+     */
     async _preCreate(data, options, user) {
         await super._preCreate(data, options, user);
 
@@ -100,8 +105,8 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         this.updateSource(actorChanges);
 
         if (freshCreate) {
-            // Create free stuff unless this is specifically for a quench create.
-            if (!options.quenchCreate) {
+            // Skip creating free stuff especially for a quench create
+            if (!options.skipFreeStuff) {
                 await this.addFreeStuff();
             }
 
@@ -1097,6 +1102,15 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         return allowed !== false ? this.update(updates) : this;
     }
 
+    /**
+     * @inheritdoc
+     *
+     * Operation options this implementation adds:
+     * - `hideChatMessage` (update): post no chat card for this change. This is the only chat-card
+     *   lever on an update, so pass it for silence rather than adding a second flag.
+     *
+     * `render: false` also silences the cards, because a non-rendered update announces nothing.
+     */
     async _preUpdate(changed, options, userId) {
         const allowed = await super._preUpdate(changed, options, userId);
         if (allowed === false) return false;
@@ -1248,12 +1262,14 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             }
         }
 
-        // Early exit if chat operations or visual updates are explicitly suppressed
-        if (options.hideChatMessage || !options.render) return true;
+        // Chat cards are the only output left in this method, so one flag decides them all.
+        // hideChatMessage asks for silence. render: false asks for it too, because a non-rendered
+        // update carries no announcement. Measured in-world: each yields 0 cards, the default yields 1.
+        const suppressChatCards = options.hideChatMessage || !options.render;
 
         // Post Damage Output Messages
         const chatContent = chatLines.join("<br>");
-        if (!options.quenchCreate && chatContent) {
+        if (chatContent && !suppressChatCards) {
             ChatMessage.create({
                 author: game.user.id,
                 whisper: whisperUserTargetsForActor(this),
@@ -1264,7 +1280,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
         // Heroic Identity Conversion Announcement
         if (
-            !options.quenchCreate &&
+            !suppressChatCards &&
             changed.system?.heroicIdentity !== undefined &&
             this.system.heroicIdentity !== undefined &&
             changed.system.heroicIdentity !== this.system.heroicIdentity
@@ -2405,7 +2421,24 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         }
     }
 
-    async fullHealth(options = {}) {
+    /**
+     * Restore this actor to full health. Resets items, drops temporary effects, then lifts
+     * characteristic maxima and values back to core.
+     *
+     * Operation options:
+     * - `keepTemporaryEffects`: keep timed effects and status conditions. Item resets also keep their
+     *   maneuver state under this option.
+     * - `hideChatMessage`: post no STUN or BODY chat card. Forwarded to both characteristic updates
+     *   below. See `_preUpdate`.
+     *
+     * The item reset runs through `updateEmbeddedDocuments`, so `hideChatMessage` does not reach it.
+     *
+     * @param {object} options Required. No default and no optional read: every caller passes an
+     *                         object. Pass `{}` for the plain reset. The reset options ride on to the
+     *                         actor updates this method makes.
+     * @returns {Promise<void>}
+     */
+    async fullHealth(options) {
         const tDelta = 500;
         let start;
         let end;
@@ -2507,7 +2540,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         }
 
         if (this._id && Object.keys(characteristicChangesMax).length > 0) {
-            await this.update(characteristicChangesMax);
+            await this.update(characteristicChangesMax, { hideChatMessage: options.hideChatMessage });
         } else if (!this._id && Object.keys(characteristicChangesMax).length > 0) {
             foundry.utils.mergeObject(this, characteristicChangesMax);
         }
@@ -2531,7 +2564,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         }
 
         if (this._id && Object.keys(characteristicChangesValue).length > 0) {
-            await this.update(characteristicChangesValue);
+            await this.update(characteristicChangesValue, { hideChatMessage: options.hideChatMessage });
         } else if (!this._id && Object.keys(characteristicChangesValue).length > 0) {
             foundry.utils.mergeObject(this, characteristicChangesValue);
         }

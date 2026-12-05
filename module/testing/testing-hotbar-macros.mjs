@@ -127,7 +127,7 @@ export function registerHotbarMacroTests(quench) {
 
                     before(async () => {
                         actor = await createQuenchActor({ quench: this, is5e: false, actorType: "pc" });
-                        await actor.fullHealth();
+                        await actor.fullHealth({});
                     });
 
                     after(async () => {

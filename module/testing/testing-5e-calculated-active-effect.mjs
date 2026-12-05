@@ -1,7 +1,7 @@
 import { HeroSystem6eItem } from "../item/item.mjs";
 import { roundFavorPlayerAwayFromZero } from "../utility/round.mjs";
 import { performAdjustment } from "../actor/actor-adjustment.mjs";
-import { setQuenchTimeout } from "./quench-helper.mjs";
+import { createQuenchActor, setQuenchTimeout } from "./quench-helper.mjs";
 import {
     actorHasCharacteristic,
     getCharacteristicFromActor,
@@ -35,10 +35,13 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                 const createdActorIds = [];
                 const create5eActor = async (name) => {
                     const createHook = waitForHook("createActor");
-                    const initialActor = await Actor.create({
+                    // The edition rides as a create option. Presetting system.is5e tells _preCreate this is
+                    // an existing import, so it skips the version stamp, flags, and prototype token.
+                    const initialActor = await createQuenchActor({
+                        quench: this,
+                        is5e: true,
+                        actorType: "pc",
                         name,
-                        type: "pc",
-                        system: { is5e: true },
                     });
                     await createHook;
                     createdActorIds.push(initialActor.id);
@@ -141,10 +144,11 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
 
                             // 2. Database Record Instantiation
                             const createHook = waitForHook("createActor");
-                            const initialActor = await Actor.create({
-                                name: `_Quench_5e_${targetType}_Tester`,
-                                type: targetType,
-                                system: { is5e: true },
+                            const initialActor = await createQuenchActor({
+                                quench: this,
+                                is5e: true,
+                                actorType: targetType,
+                                name: `5e_${targetType}_Tester`,
                             });
                             await createHook;
                             createdActorIds.push(initialActor.id);
@@ -342,8 +346,8 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
 
                 describe("Focused 5e ActiveEffect dependency boundaries", function () {
                     it("AID DEX raises calculated CV but never figured SPD", async function () {
-                        const sourceActor = await create5eActor("_Quench_5e_AID_DEX_Source");
-                        const targetActor = await create5eActor("_Quench_5e_AID_DEX_Target");
+                        const sourceActor = await create5eActor("5e_AID_DEX_Source");
+                        const targetActor = await create5eActor("5e_AID_DEX_Target");
                         const baselineSpd = getCharacteristicMaxFromActor(targetActor, "SPD");
 
                         const chars = await addAdjustmentEffect(targetActor, {
@@ -369,7 +373,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("combined primary and dependent ActiveEffects both apply in one pass", async function () {
-                        const actor = await create5eActor("_Quench_5e_Combined_Primary_Dependent_Target");
+                        const actor = await create5eActor("5e_Combined_Primary_Dependent_Target");
                         const baselineSpd = getCharacteristicMaxFromActor(actor, "SPD");
 
                         const chars = await addAdjustmentEffect(actor, {
@@ -409,7 +413,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("AID STR does not cascade into STR figured dependents", async function () {
-                        const actor = await create5eActor("_Quench_5e_AID_STR_Target");
+                        const actor = await create5eActor("5e_AID_STR_Target");
                         const baseline = {
                             pd: getCharacteristicMaxFromActor(actor, "PD"),
                             rec: getCharacteristicMaxFromActor(actor, "REC"),
@@ -437,7 +441,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("deleting an adjustment clamps the raised current value back to max", async function () {
-                        const actor = await create5eActor("_Quench_5e_AID_Delete_Clamp_Target");
+                        const actor = await create5eActor("5e_AID_Delete_Clamp_Target");
 
                         const effect = await createAdjustmentEffect(actor, {
                             name: "AID STR to delete",
@@ -477,7 +481,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("actor-owned adjustment updates and deletes recompute derived values", async function () {
-                        const actor = await create5eActor("_Quench_5e_Adjustment_Update_Target");
+                        const actor = await create5eActor("5e_Adjustment_Update_Target");
                         const baselineSpd = getCharacteristicMaxFromActor(actor, "SPD");
 
                         const effect = await createAdjustmentEffect(actor, {
@@ -552,7 +556,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("DRAIN DEX and STR lowers calculated CV but never figured dependents", async function () {
-                        const actor = await create5eActor("_Quench_5e_DRAIN_Primaries_Target");
+                        const actor = await create5eActor("5e_DRAIN_Primaries_Target");
                         const baseline = {
                             spd: getCharacteristicMaxFromActor(actor, "SPD"),
                             pd: getCharacteristicMaxFromActor(actor, "PD"),
@@ -587,8 +591,8 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("TRANSFER-style opposing actor effects aid one actor without cascading the drained actor", async function () {
-                        const drainedActor = await create5eActor("_Quench_5e_TRANSFER_Drained");
-                        const aidedActor = await create5eActor("_Quench_5e_TRANSFER_Aided");
+                        const drainedActor = await create5eActor("5e_TRANSFER_Drained");
+                        const aidedActor = await create5eActor("5e_TRANSFER_Aided");
                         const drainedBaseline = {
                             ocv: getCharacteristicMaxFromActor(drainedActor, "OCV"),
                             pd: getCharacteristicMaxFromActor(drainedActor, "PD"),
@@ -657,8 +661,8 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("item-origin actor effects still drive 5e dependents", async function () {
-                        const sourceActor = await create5eActor("_Quench_5e_Item_Origin_Source");
-                        const targetActor = await create5eActor("_Quench_5e_Item_Origin_Target");
+                        const sourceActor = await create5eActor("5e_Item_Origin_Source");
+                        const targetActor = await create5eActor("5e_Item_Origin_Target");
                         const baselineSpd = getCharacteristicMaxFromActor(targetActor, "SPD");
                         const dexContents = `
                             <DEX XMLID="DEX" ID="1766170024718" BASECOST="0.0" LEVELS="10" ALIAS="DEX" POSITION="0" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="Source DEX Aid" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes" ADD_MODIFIERS_TO_BASE="No">
@@ -699,7 +703,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("disabled primary ActiveEffects do not drive dependent formulas", async function () {
-                        const actor = await create5eActor("_Quench_5e_Disabled_Primary_AE_Target");
+                        const actor = await create5eActor("5e_Disabled_Primary_AE_Target");
                         const baseline = {
                             str: getCharacteristicMaxFromActor(actor, "STR"),
                             pd: getCharacteristicMaxFromActor(actor, "PD"),
@@ -727,7 +731,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("active characteristic items do not enter the actor-owned AE formula source path", async function () {
-                        const actor = await create5eActor("_Quench_5e_Item_DEX_Target");
+                        const actor = await create5eActor("5e_Item_DEX_Target");
                         const dexContents = `
                             <DEX XMLID="DEX" ID="1766170024717" BASECOST="0.0" LEVELS="10" ALIAS="DEX" POSITION="0" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes" ADD_MODIFIERS_TO_BASE="No">
                             <NOTES />
@@ -741,7 +745,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                             },
                         );
                         await dexItem.turnOn();
-                        await actor.fullHealth();
+                        await actor.fullHealth({});
                         // No manual prepareData(): without a reset() it re-applies active effects on
                         // top of already-applied data; fullHealth's update already re-prepared.
 
@@ -763,7 +767,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("direct dependent max ActiveEffects survive formula recomputation", async function () {
-                        const actor = await create5eActor("_Quench_5e_Dependent_AE_Target");
+                        const actor = await create5eActor("5e_Dependent_AE_Target");
 
                         const chars = await addAdjustmentEffect(actor, {
                             name: "Direct dependent adjustments",
@@ -793,7 +797,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("halved conditions do not stack and cap the current value", async function () {
-                        const actor = await create5eActor("_Quench_5e_Halving_Target");
+                        const actor = await create5eActor("5e_Halving_Target");
                         const baselineDcv = getCharacteristicMaxFromActor(actor, "DCV"); // DEX 10/3 -> 3
 
                         // Prone and Stunned each halve DCV; a character who is both is at 1/2 DCV,
@@ -837,7 +841,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("negative primaries add zero to figured characteristics (5ER p. 33)", async function () {
-                        const actor = await create5eActor("_Quench_5e_Negative_Floor_Target");
+                        const actor = await create5eActor("5e_Negative_Floor_Target");
 
                         await actor.createEmbeddedDocuments("ActiveEffect", [
                             {
@@ -873,8 +877,8 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("EGO adjustments move OMCV/DMCV in both directions", async function () {
-                        const aidedActor = await create5eActor("_Quench_5e_AID_EGO_Target");
-                        const drainedActor = await create5eActor("_Quench_5e_DRAIN_EGO_Target");
+                        const aidedActor = await create5eActor("5e_AID_EGO_Target");
+                        const drainedActor = await create5eActor("5e_DRAIN_EGO_Target");
                         const baselineOmcv = getCharacteristicMaxFromActor(aidedActor, "OMCV"); // EGO 10/3 -> 3
 
                         const aidedChars = await addAdjustmentEffect(aidedActor, {
@@ -914,8 +918,8 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("STR adjustments move Leaping both directions but never Running/Swimming", async function () {
-                        const aidedActor = await create5eActor("_Quench_5e_AID_STR_Leaping_Target");
-                        const drainedActor = await create5eActor("_Quench_5e_DRAIN_STR_Leaping_Target");
+                        const aidedActor = await create5eActor("5e_AID_STR_Leaping_Target");
+                        const drainedActor = await create5eActor("5e_DRAIN_STR_Leaping_Target");
                         const baseline = {
                             leaping: getCharacteristicMaxFromActor(aidedActor, "LEAPING"), // floor(10/2.5)/2 = 2
                             running: getCharacteristicMaxFromActor(aidedActor, "RUNNING"),
@@ -967,7 +971,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("purchased Leaping inches stack with the STR-derived amount", async function () {
-                        const actor = await create5eActor("_Quench_5e_Leaping_Levels_Target");
+                        const actor = await create5eActor("5e_Leaping_Levels_Target");
 
                         // Buy +6" of Leaping: floor(10/2.5)/2 = 2 base + 6 = 8/8.
                         await actor.update({ system: { LEAPING: { LEVELS: 6 } } });
@@ -1003,8 +1007,8 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
 
                 describe("Adjustment power lifecycle (performAdjustment apply/fade/delete)", function () {
                     it("AID PD applies halved, fades 5 AP per turn, and ends at baseline", async function () {
-                        const attacker = await create5eActor("_Quench_5e_Lifecycle_AID_PD_Attacker");
-                        const target = await create5eActor("_Quench_5e_Lifecycle_AID_PD_Target");
+                        const attacker = await create5eActor("5e_Lifecycle_AID_PD_Attacker");
+                        const target = await create5eActor("5e_Lifecycle_AID_PD_Target");
                         const aidItem = await createAdjustmentItem(attacker, {
                             xmlid: "AID",
                             input: "PD",
@@ -1059,8 +1063,8 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("knocking out an actor preserves an AID'd primary's current value", async function () {
-                        const attacker = await create5eActor("_Quench_5e_KO_AID_DEX_Attacker");
-                        const target = await create5eActor("_Quench_5e_KO_AID_DEX_Target");
+                        const attacker = await create5eActor("5e_KO_AID_DEX_Attacker");
+                        const target = await create5eActor("5e_KO_AID_DEX_Target");
                         const aidItem = await createAdjustmentItem(attacker, {
                             xmlid: "AID",
                             input: "DEX",
@@ -1095,8 +1099,8 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("consumption from an AIDed expendable comes out of the boost first (Gigawatt, 5ER p. 105-06)", async function () {
-                        const attacker = await create5eActor("_Quench_5e_Lifecycle_AID_STUN_Attacker");
-                        const target = await create5eActor("_Quench_5e_Lifecycle_AID_STUN_Target");
+                        const attacker = await create5eActor("5e_Lifecycle_AID_STUN_Attacker");
+                        const target = await create5eActor("5e_Lifecycle_AID_STUN_Target");
                         const aidItem = await createAdjustmentItem(attacker, {
                             xmlid: "AID",
                             input: "STUN",
@@ -1157,8 +1161,8 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("deleting a DRAIN restores its removed points to the current value", async function () {
-                        const attacker = await create5eActor("_Quench_5e_Lifecycle_DRAIN_STR_Attacker");
-                        const target = await create5eActor("_Quench_5e_Lifecycle_DRAIN_STR_Target");
+                        const attacker = await create5eActor("5e_Lifecycle_DRAIN_STR_Attacker");
+                        const target = await create5eActor("5e_Lifecycle_DRAIN_STR_Target");
                         const drainItem = await createAdjustmentItem(attacker, {
                             xmlid: "DRAIN",
                             input: "STR",
@@ -1199,9 +1203,9 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                     });
 
                     it("multiple casters share the largest single AID maximum (5ER p. 106)", async function () {
-                        const attackerA = await create5eActor("_Quench_5e_MultiAID_Attacker_A");
-                        const attackerB = await create5eActor("_Quench_5e_MultiAID_Attacker_B");
-                        const target = await create5eActor("_Quench_5e_MultiAID_Target");
+                        const attackerA = await create5eActor("5e_MultiAID_Attacker_A");
+                        const attackerB = await create5eActor("5e_MultiAID_Attacker_B");
+                        const target = await create5eActor("5e_MultiAID_Target");
                         const aidA = await createAdjustmentItem(attackerA, { xmlid: "AID", input: "STR", levels: 1 });
                         const aidB = await createAdjustmentItem(attackerB, { xmlid: "AID", input: "STR", levels: 1 });
 

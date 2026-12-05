@@ -57,7 +57,7 @@ async function CreateHeroMacros() {
 if (confirmed) {
   for(const token of game.scenes.current.tokens.filter(o=>o.isOwner)) {
     console.log(token);
-    token.actor?.fullHealth();
+    token.actor?.fullHealth({});
   }
 }
         `,
