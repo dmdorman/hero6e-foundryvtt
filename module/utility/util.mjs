@@ -48,6 +48,24 @@ export function resolveIs5e({ actor, item, is5e } = {}) {
     return defaultEditionIs5e();
 }
 
+/**
+ * Look up one config entry for an XMLID in the edition table that fits the context.
+ *
+ * Reads `CONFIG.HERO.powers5eDict` or `CONFIG.HERO.powers6eDict`. Filters candidates by `xmlTag`
+ * when the caller supplies one, because one XMLID can serve several entry types. Warns when
+ * several entries match, and logs an error when no table holds the XMLID. `squelch` suppresses a
+ * repeat message for the same XMLID inside one second.
+ *
+ * @param {object} [options] - What to look up.
+ * @param {string} [options.xmlid] - XMLID to match.
+ * @param {string} [options.XMLID] - XMLID to match, used when `xmlid` is absent.
+ * @param {string} [options.xmlTag] - HDC tag that disambiguates an XMLID used by several entry types.
+ * @param {HeroSystem6eItem|object} [options.item] - Item, or item creation data, to read the XMLID, `xmlTag`, and edition from.
+ * @param {HeroSystem6eActor} [options.actor] - Actor used for edition resolution and for messages.
+ * @param {boolean} [options.is5e] - Explicit edition, passed to `resolveIs5e`.
+ *
+ * @returns {object|undefined} The config entry.
+ */
 export function getPowerInfo(options) {
     const xmlid =
         options.xmlid ||

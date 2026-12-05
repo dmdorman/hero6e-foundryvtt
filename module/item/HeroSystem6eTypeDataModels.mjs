@@ -1696,6 +1696,11 @@ export class HeroActorCharacteristic extends foundry.abstract.DataModel {
         };
     }
 
+    /**
+     * Number of purchased LEVELS for this characteristic. Answers 0 when the node or the field is missing.
+     *
+     * @returns {number} Purchased LEVELS.
+     */
     get levels() {
         return this.actor.system[this.KEY]?.LEVELS || 0;
     }
@@ -1708,6 +1713,8 @@ export class HeroActorCharacteristic extends foundry.abstract.DataModel {
      * carries the adjusted number and the tooltip explains it. Item-granted primaries
      * (characteristic-bought-as-a-power, e.g. an active +10 DEX item) are real purchases per
      * 5ER p. 139-40 and DO stay in the base.
+     *
+     * @returns {number|null} Base points, or null when no config entry answers a base.
      */
     get base() {
         // Some 5e characteristics are calculated or figured
@@ -1735,6 +1742,10 @@ export class HeroActorCharacteristic extends foundry.abstract.DataModel {
      * Evaluates a 5e dependent formula with each source primary's current value transiently reset
      * to its effect-free amount: base + purchased LEVELS + item-granted amounts (the fromItem
      * entries of the effect collection — item boosts are purchases, not effects, per 5ER p. 139-40).
+     *
+     * @param {(actor: HeroSystem6eActor) => number} formula - 5e dependent characteristic formula.
+     *
+     * @returns {number} Formula result.
      */
     #evaluateFormulaAgainstEffectFreeSources(formula) {
         const actor = this.actor;
@@ -1749,10 +1760,7 @@ export class HeroActorCharacteristic extends foundry.abstract.DataModel {
                 if (!source) continue;
 
                 const itemEntries = (maxChangesByKey.get(sourceKey) ?? []).filter((entry) => entry.fromItem);
-                const effectFreeValue = actor._applyActiveEffectChangeEntries(
-                    Number(source.basePlusLevels ?? 0),
-                    itemEntries,
-                );
+                const effectFreeValue = actor._applyActiveEffectChangeEntries(source.basePlusLevels ?? 0, itemEntries);
                 patch(`system.characteristics.${sourceKey}.value`, effectFreeValue);
             }
             return formula(actor);
@@ -1761,8 +1769,12 @@ export class HeroActorCharacteristic extends foundry.abstract.DataModel {
         }
     }
 
+    /**
+     * Effect-free source amount: the free base plus purchased LEVELS.
+     *
+     * @returns {number} Base plus purchased LEVELS.
+     */
     get basePlusLevels() {
-        // Need to add in LEVELS
         return (this.base ?? 0) + this.levels;
     }
 
@@ -2037,21 +2049,31 @@ export class HeroActorCharacteristic extends foundry.abstract.DataModel {
         return null;
     }
 
+    /** Cached config entry. */
     #baseInfo = null;
+
+    /**
+     * Config entry for this characteristic.
+     *
+     * @returns {object} The 5e or 6e config entry for this key.
+     */
     get baseInfo() {
-        // cache getPowerInfo
         const key = this.schema.name?.toUpperCase();
         if (!key) {
             console.error(`Unable to determine KEY for characteristic in datamodel`);
         }
 
-        // FTL is a POWER and an ADDER (not sure how to properly fix, but this kluge seems to work)
         const xmlTag = key.replace("FTL", "POWER");
 
         this.#baseInfo ??= getPowerInfo({ XMLID: key, actor: this.actor, xmlTag });
         return this.#baseInfo;
     }
 
+    /**
+     * Owning actor for this node.
+     *
+     * @returns {HeroSystem6eActor|null} The owning actor.
+     */
     get actor() {
         if (this.parent.parent.parent instanceof HeroSystem6eActor) {
             return this.parent.parent.parent;
