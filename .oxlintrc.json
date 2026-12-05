@@ -9,7 +9,7 @@
   // `**/*.d.ts`: declaration files hold no runtime code, so there is nothing to lint. The type
   // engine still reads them, because tsgolint takes its file list from the program config.
   // Without this entry `types/globals.d.ts` trips `no-redeclare` against the globals listed below.
-  "ignorePatterns": ["node_modules/**", "css/**", "packs_old/**", "**/*.scss", "**/*.sass", "**/*.d.ts"],
+  "ignorePatterns": ["node_modules/**", "css/**", "**/*.scss", "**/*.sass", "**/*.d.ts"],
   "env": {
     "browser": true,
     "jquery": true,
@@ -29,6 +29,7 @@
     "Handlebars": "readonly",
     "HeroSystem6eItem": "readonly",
     "Hooks": "readonly",
+    "logger": "readonly",
     "PIXI": "readonly",
     "quench": "readonly",
     "SimpleCalendar": "readonly",
@@ -128,11 +129,6 @@
 
     // Beyond the former recommended set.
     "eslint/no-extra-boolean-cast": ["error", { "enforceForInnerExpressions": true }],
-    // `functions: false` allows a call to a function declared lower in the file. Function
-    // declarations hoist, so the call works, and this repo lists helpers below their callers.
-    // ESLint's default is `true`. Measured with oxlint 1.87: `true` reports 353 findings in 29
-    // files under `module/`. `variables` and `classes` stay on. Those cover the cases that throw
-    // at run time, where a `const` or `class` is read above its declaration.
     "eslint/no-use-before-define": [
       "error",
       {
