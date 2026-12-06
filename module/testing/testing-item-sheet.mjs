@@ -1,6 +1,6 @@
 import { HeroSystem6eItem } from "../item/item.mjs";
 import { HeroSystem6eItemPower } from "../item/HeroSystem6eTypeDataModels.mjs";
-import { createQuenchActor, deleteQuenchActor, waitUntil } from "./quench-helper.mjs";
+import { createQuenchActor, deleteQuenchActor, findLabelPairingFaults, waitUntil } from "./quench-helper.mjs";
 import { getAndSetGameSetting } from "../settings/settings-helpers.mjs";
 
 /**
@@ -168,17 +168,24 @@ function findCell(sheet, name, item) {
 /**
  * Find the label of one cell of a rendered sheet.
  *
+ * The browser resolves `for` by element `id`, in any window, so an id carries the sheet's own id in front
+ * of the field path. Reading the id off the cell catches a label that points at another window, or at
+ * nothing.
+ *
  * @param {object} sheet Rendered item sheet.
  * @param {string} name `name` attribute the cell carries.
  * @param {HeroSystem6eItem} item Item the sheet belongs to, for the error text.
  * @returns {HTMLLabelElement} The label.
- * @throws {Error} When the sheet renders no such label.
+ * @throws {Error} When no label points at that cell.
  */
 function findCellLabel(sheet, name, item) {
-    const label = sheet.element.querySelector(`label[for="${name}"]`);
+    const { id } = findCell(sheet, name, item);
+    const label = id ? sheet.element.querySelector(`label[for="${CSS.escape(id)}"]`) : null;
 
     if (!label) {
-        throw new Error(`No label for cell "${name}" rendered for ${item.name} (${item.type}/${item.system.XMLID})`);
+        throw new Error(
+            `No label for cell "${name}" (id "${id}") rendered for ${item.name} (${item.type}/${item.system.XMLID})`,
+        );
     }
 
     return label;
@@ -607,7 +614,7 @@ export function registerItemSheetTests(quench) {
                     function readWeightCell(item) {
                         return {
                             text: findWeightCell(item).value,
-                            label: item.sheet.element.querySelector('label[for="system.WEIGHT"]').textContent.trim(),
+                            label: findCellLabel(item.sheet, "system.WEIGHT", item).textContent.trim(),
                         };
                     }
 
@@ -821,6 +828,77 @@ export function registerItemSheetTests(quench) {
                         expect(landed, `a typed 99.95 left ${item._source.system.PRICE} stored, not 99.95`).to.equal(
                             true,
                         );
+                    });
+                });
+
+                /**
+                 * The labels a sheet draws.
+                 *
+                 * A label reaches its cell through `for`, which the browser resolves by element `id` in any
+                 * window. The markup builds both halves from `rootId`, the id `DocumentSheet` gives one sheet, so
+                 * two open sheets carry different ids. A bare field path pairs one sheet and sends a second
+                 * sheet's click to the first window, and no id at all pairs nothing.
+                 */
+                describe("label pairing", function () {
+                    /**
+                     * Create two equipment items on one actor, and draw both sheets.
+                     *
+                     * Two sheets, because one sheet cannot repeat an id: the fault here appears when a second
+                     * window names an element another window named first. Equipment, because Weight and Price
+                     * are the labelled cells of an item sheet.
+                     *
+                     * @param {HeroSystem6eActor} owner Actor that owns both items.
+                     * @returns {Promise<HeroSystem6eItem[]>} The two items whose sheets drew.
+                     * @throws {Error} When Foundry creates fewer than two items.
+                     */
+                    async function openTwoEquipmentSheets(owner) {
+                        const items = await owner.createEmbeddedDocuments("Item", [
+                            { name: "Label pairing one", type: "equipment", system: { XMLID: "AID" } },
+                            { name: "Label pairing two", type: "equipment", system: { XMLID: "AID" } },
+                        ]);
+
+                        if (items.length !== 2) {
+                            throw new Error(`Fixture created ${items.length} equipment items, not two`);
+                        }
+
+                        for (const drawnItem of items) {
+                            await drawnItem.sheet.render({ force: true });
+                        }
+
+                        return items;
+                    }
+
+                    /** Items this case drew, so the teardown can close both sheets. */
+                    let drawn = [];
+
+                    beforeEach(async function () {
+                        actor = await createFixtureActor(this, false);
+                    });
+
+                    afterEach(async function () {
+                        for (const drawnItem of drawn) {
+                            await drawnItem.sheet.close();
+                        }
+
+                        drawn = [];
+                    });
+
+                    it("points every label at a cell of its own sheet, and names no id twice", async function () {
+                        drawn = await openTwoEquipmentSheets(actor);
+
+                        const roots = drawn.map((drawnItem) => drawnItem.sheet.element);
+                        const labels = roots.reduce(
+                            (count, root) => count + root.querySelectorAll("label[for]").length,
+                            0,
+                        );
+
+                        // Guard the sweep: a sheet that drew no label can report no fault.
+                        expect(labels, "no labelled cell drew, so the sweep checked nothing").to.be.above(0);
+
+                        expect(
+                            findLabelPairingFaults(roots),
+                            "a label names no cell of its own sheet, or two sheets share an element id",
+                        ).to.deep.equal([]);
                     });
                 });
             });
