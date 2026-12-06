@@ -93,7 +93,7 @@ export class HeroSystem6eTokenDocument extends TokenDocument {
             });
         }
         // characteristicMax already includes the AE ADD contributions counted above
-        const characteristicMax = parseInt(this.actor.getCharacteristic(action)?.max) || 0;
+        const characteristicMax = this.actor.getCharacteristic(action)?.max ?? 0;
         const inherentDistance = Math.max(0, characteristicMax - aeGrantedDistance);
         if (inherentDistance > 0) {
             possibleMovements.push({
