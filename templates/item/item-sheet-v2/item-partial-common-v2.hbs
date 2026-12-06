@@ -7,79 +7,79 @@
 
 {{#if (isdefined item.system.NAME)}}
     <div class="form-group">
-        <label>NAME</label>
-        <input type="text" name="system.NAME" value="{{item.system.NAME}}" />
+        <label for="{{rootId}}-system.NAME">NAME</label>
+        <input id="{{rootId}}-system.NAME" type="text" name="system.NAME" value="{{item.system.NAME}}" />
     </div>
 {{/if}}
 
 {{#if (isdefined item.system.ALIAS)}}
     <div class="form-group">
-        <label>ALIAS</label>
-        <input type="text" name="system.ALIAS" value="{{item.system.ALIAS}}" />
+        <label for="{{rootId}}-system.ALIAS">ALIAS</label>
+        <input id="{{rootId}}-system.ALIAS" type="text" name="system.ALIAS" value="{{item.system.ALIAS}}" />
     </div>
 {{/if}}
 
 {{#if (isdefined item.system.TEXT item "system.TEXT")}}
     <div class="form-group">
-        <label>OVERRIDE TEXT</label>
-        <input type="text" name="system.TEXT" value="{{item.system.TEXT}}" />
+        <label for="{{rootId}}-system.TEXT">OVERRIDE TEXT</label>
+        <input id="{{rootId}}-system.TEXT" type="text" name="system.TEXT" value="{{item.system.TEXT}}" />
     </div>
 {{/if}}
 
 {{#if (isdefined item.system.PHASE)}}
     <div class="form-group">
-        <label>PHASE</label>
-        <input type="text" name="system.PHASE" value="{{item.system.PHASE}}" />
+        <label for="{{rootId}}-system.PHASE">PHASE</label>
+        <input id="{{rootId}}-system.PHASE" type="text" name="system.PHASE" value="{{item.system.PHASE}}" />
     </div>
 {{/if}}
 
 {{#if (isdefined item.system.OCV)}}
     <div class="form-group">
-        <label>OCV</label>
-        <input type="text" name="system.OCV" value="{{item.system.OCV}}" />
+        <label for="{{rootId}}-system.OCV">OCV</label>
+        <input id="{{rootId}}-system.OCV" type="text" name="system.OCV" value="{{item.system.OCV}}" />
     </div>
 {{/if}}
 
 {{#if (isdefined item.system.DCV)}}
     <div class="form-group">
-        <label>DCV</label>
-        <input type="text" name="system.DCV" value="{{item.system.DCV}}" />
+        <label for="{{rootId}}-system.DCV">DCV</label>
+        <input id="{{rootId}}-system.DCV" type="text" name="system.DCV" value="{{item.system.DCV}}" />
     </div>
 {{/if}}
         
 {{#if (isdefined item.system.DC)}}
     <div class="form-group">
-        <label>DC</label>
-        <input type="text" name="system.DC" value="{{item.system.DC}}" />
+        <label for="{{rootId}}-system.DC">DC</label>
+        <input id="{{rootId}}-system.DC" type="text" name="system.DC" value="{{item.system.DC}}" />
     </div>
 {{/if}}
 
 {{#if (isdefined item.system.EFFECT)}}
     <div class="form-group">
-        <label>EFFECT</label>
-        <input type="text" name="system.EFFECT" value="{{item.system.EFFECT}}" />
+        <label for="{{rootId}}-system.EFFECT">EFFECT</label>
+        <input id="{{rootId}}-system.EFFECT" type="text" name="system.EFFECT" value="{{item.system.EFFECT}}" />
     </div>
 {{/if}}
 
 {{#if (isdefined item.system.WEAPONEFFECT)}}
     <div class="form-group">    
-        <label>WEAPONEFFECT</label>
-        <input type="text" name="system.WEAPONEFFECT" value="{{item.system.WEAPONEFFECT}}" />
+        <label for="{{rootId}}-system.WEAPONEFFECT">WEAPONEFFECT</label>
+        <input id="{{rootId}}-system.WEAPONEFFECT" type="text" name="system.WEAPONEFFECT" value="{{item.system.WEAPONEFFECT}}" />
     </div>
 {{/if}}
 
 {{#if (isdefined item.system.BASECOST)}}
     <div class="form-group">
-        <label>BASECOST</label>
-        <input type="text" name="system.BASECOST" value="{{item.system.BASECOST}}" data-dtype="Number"
+        <label for="{{rootId}}-system.BASECOST">BASECOST</label>
+        <input id="{{rootId}}-system.BASECOST" type="text" name="system.BASECOST" value="{{item.system.BASECOST}}" data-dtype="Number"
             step="0.01" />
     </div>
 {{/if}}
 
 {{#if (isdefined item.system.ACTIVECOST)}}
     <div class="form-group">
-        <label>ACTIVECOST</label>
-        <input type="text" name="system.ACTIVECOST" value="{{item.system.ACTIVECOST}}" data-dtype="Number"
+        <label for="{{rootId}}-system.ACTIVECOST">ACTIVECOST</label>
+        <input id="{{rootId}}-system.ACTIVECOST" type="text" name="system.ACTIVECOST" value="{{item.system.ACTIVECOST}}" data-dtype="Number"
             step="0.01" />
     </div>
 {{/if}}
@@ -88,20 +88,21 @@
 {{#if (isdefined item.system.LEVELS)}}
     {{#unless editOptions.hideLEVELS}}
         <div class="form-group">
-            <label>LEVELS</label>
+            <label for="{{rootId}}-system.LEVELS">LEVELS</label>
             {{!-- LEVELS is a purchase the player owns, except on a power that records its defense in the
                  defense-type level fields. There LEVELS is the total, and it is the only number cost
                  reads, so the cell states the rule instead of taking a number. See `levelsTotalPurchasedDefenses`.
             --}}
-            <input {{#if item.system.levelsTotalPurchasedDefenses}}disabled title="LEVELS totals the PD, ED, MD, FD and POWD levels. Edit those fields."{{/if}}
+            <input id="{{rootId}}-system.LEVELS"
+                {{#if item.system.levelsTotalPurchasedDefenses}}disabled title="LEVELS totals the PD, ED, MD, FD and POWD levels. Edit those fields."{{/if}}
             type="text" name="system.LEVELS" value="{{item.system.LEVELS}}" data-dtype="Number" step="1" min="0"
             />
         </div>
 
         <div class="form-group">
             {{#if (isdefined item.system.QUANTITY)}}
-                <label>QUANTITY</label>
-                {{numberInput item.system.QUANTITY name="system.QUANTITY" step=1 min=0}}
+                <label for="{{rootId}}-system.QUANTITY">QUANTITY</label>
+                {{numberInput item.system.QUANTITY name="system.QUANTITY" id=(concat rootId "-system.QUANTITY") step=1 min=0}}
             {{/if}}
         </div>
     {{/unless}}
@@ -111,18 +112,18 @@
     <div class="form-group {{#if (itemHeroValidationForProperty item "INPUT")}}validation{{/if}}" 
         title="{{itemHeroValidationForProperty item "INPUT"}}"
         >
-        <label>
+        <label for="{{rootId}}-system.INPUT">
             INPUT
             {{#if (itemHeroValidationForProperty item "INPUT")}}
                 <i class="fa-regular fa-circle-exclamation"></i>
             {{/if}}
         </label>
         {{#if editOptions.choicesInput}}
-            <select name="system.INPUT">
+            <select id="{{rootId}}-system.INPUT" name="system.INPUT">
                 {{selectOptions editOptions.choicesInput selected=item.system.INPUT valueAttr="INPUT" labelAttr="INPUT"}}
             </select>
         {{else}}
-            <input type="text" name="system.INPUT" value="{{item.system.INPUT}}" />
+            <input id="{{rootId}}-system.INPUT" type="text" name="system.INPUT" value="{{item.system.INPUT}}" />
         {{/if}}
     </div>
 {{/if}}
@@ -130,48 +131,49 @@
 {{#if (isdefined item.system.OPTION)}}
     {{#if editOptions.choices}}
         <div class="form-group">
-            <label>OPTION</label>
-            <select name="system.OPTION">
+            <label for="{{rootId}}-system.OPTION">OPTION</label>
+            <select id="{{rootId}}-system.OPTION" name="system.OPTION">
                 {{selectOptions editOptions.choices selected=item.system.OPTION valueAttr="OPTION" labelAttr="OPTION_ALIAS"}}
             </select>
         </div>
 
         <div class="form-group">
-            <label>OPTIONID</label>
-            <input disabled type="text" value="{{item.system.OPTIONID}}" />
+            <label for="{{rootId}}-display.system.OPTIONID">OPTIONID</label>
+            <input id="{{rootId}}-display.system.OPTIONID" disabled type="text" value="{{item.system.OPTIONID}}" />
         </div>
 
         <div class="form-group {{#if (itemHeroValidationForProperty item "OPTION_ALIAS")}}validation{{/if}}" 
             title="{{itemHeroValidationForProperty item "OPTION_ALIAS"}}"
             >
-            <label>
+            <label for="{{rootId}}-system.OPTION_ALIAS">
                 OPTION_ALIAS
                 {{#if (itemHeroValidationForProperty item "OPTION_ALIAS")}}
                     <i class="fa-regular fa-circle-exclamation"></i>
                 {{/if}}
             </label>
-            <input {{#unless editOptions.editableOption_ALIAS}}disabled{{/unless}} name="system.OPTION_ALIAS" type="text" value="{{item.system.OPTION_ALIAS}}" />
+            <input id="{{rootId}}-system.OPTION_ALIAS" {{#unless editOptions.editableOption_ALIAS}}disabled{{/unless}}
+                name="system.OPTION_ALIAS" type="text" value="{{item.system.OPTION_ALIAS}}" />
         </div>
 
     {{else}}
         <div class="form-group">
-            <label>OPTION</label>
-            <input type="text" name="system.OPTION" value="{{item.system.OPTION}}" />
+            <label for="{{rootId}}-system.OPTION">OPTION</label>
+            <input id="{{rootId}}-system.OPTION" type="text" name="system.OPTION" value="{{item.system.OPTION}}" />
         </div>
 
         {{#if (isdefined item.system.OPTIONID)}}
         <div class="form-group">
-            <label>OPTIONID</label>
-            <input type="text" name="system.OPTIONID" value="{{item.system.OPTIONID}}" />
+            <label for="{{rootId}}-system.OPTIONID">OPTIONID</label>
+            <input id="{{rootId}}-system.OPTIONID" type="text" name="system.OPTIONID" value="{{item.system.OPTIONID}}" />
         </div>
         {{/if}}
 
         {{#if (isdefined item.system.OPTION_ALIAS)}}
         <div class="form-group">
-            <label>
+            <label for="{{rootId}}-system.OPTION_ALIAS">
                 OPTION_ALIAS
             </label>
-            <input type="text" name="system.OPTION_ALIAS" value="{{item.system.OPTION_ALIAS}}" />
+            <input id="{{rootId}}-system.OPTION_ALIAS" type="text" name="system.OPTION_ALIAS" value="{{item.system.OPTION_ALIAS}}" />
         </div>
         {{/if}}
 
@@ -219,10 +221,7 @@
         <ol>
             {{#each item.system.csl}}
             <li>
-                {{!-- {{ radioBoxes this.name @root/cslChoices checked=this.value localize=true}} --}}
-                {{!-- <input type="text" name="system.csl.{{@index}}" value="{{this}}"> --}}
-
-                <select name="system.csl.{{@index}}">
+                <select id="{{@root/rootId}}-system.csl.{{@index}}" name="system.csl.{{@index}}">
                     {{selectOptions @root/item.cslChoices selected=this}}
                 </select>
                 
@@ -236,47 +235,47 @@
 
 {{#if (isdefined item.system.TYPE)}}
 <div class="form-group">
-    <label>TYPE</label>
-    <input type="text" name="system.TYPE" value="{{system.TYPE}}" />
+    <label for="{{rootId}}-system.TYPE">TYPE</label>
+    <input id="{{rootId}}-system.TYPE" type="text" name="system.TYPE" value="{{system.TYPE}}" />
 </div>
 {{/if}}
 
 {{!Martial Maneuver--}}
 {{#if (isdefined item.system.USEWEAPON)}}
 <div class="form-group">
-    <label>USEWEAPON</label>
-    <input type="checkbox" name="system.USEWEAPON" {{checked item.system.USEWEAPON}}/>
+    <label for="{{rootId}}-system.USEWEAPON">USEWEAPON</label>
+    <input id="{{rootId}}-system.USEWEAPON" type="checkbox" name="system.USEWEAPON" {{checked item.system.USEWEAPON}}/>
 </div>
 {{/if}}
 
 {{!-- RANGE is also a StringField on powers; for martial arts it is a numeric range-modifier offset --}}
 {{#if (and (eq item.type "martialart") (isdefined item.system.RANGE item "system.RANGE"))}}
 <div class="form-group">
-    <label>RANGE</label>
+    <label for="{{rootId}}-system.RANGE">RANGE</label>
     {{!-- Floor -2: RANGE is the maneuver's built-in range offset, -2 being the largest offset a maneuver grants. --}}
-    <input type="text" name="system.RANGE" value="{{item.system.RANGE}}" data-dtype="Number" step="1" min="-2" />
+    <input id="{{rootId}}-system.RANGE" type="text" name="system.RANGE" value="{{item.system.RANGE}}" data-dtype="Number" step="1" min="-2" />
 </div>
 {{/if}}
 
 {{!-- ADDSTR/MAXSTR only carry data on attack maneuvers; framework rows (LIST, Weapon Element) leave them null --}}
 {{#if (and (isdefined item.system.ADDSTR item "system.ADDSTR") (notEqual item.system.ADDSTR null))}}
 <div class="form-group">
-    <label>ADDSTR</label>
-    <input type="checkbox" name="system.ADDSTR" {{checked item.system.ADDSTR}}/>
+    <label for="{{rootId}}-system.ADDSTR">ADDSTR</label>
+    <input id="{{rootId}}-system.ADDSTR" type="checkbox" name="system.ADDSTR" {{checked item.system.ADDSTR}}/>
 </div>
 
 <div class="form-group" title="Maximum STR that can add to this maneuver. Hero Designer exports 0 for most maneuvers; weapon-based ones (e.g. Killing Strike) carry a real cap.">
-    <label>MAXSTR</label>
-    <input type="text" name="system.MAXSTR" value="{{system.MAXSTR}}" data-dtype="Number" step="1" min="0" />
+    <label for="{{rootId}}-system.MAXSTR">MAXSTR</label>
+    <input id="{{rootId}}-system.MAXSTR" type="text" name="system.MAXSTR" value="{{system.MAXSTR}}" data-dtype="Number" step="1" min="0" />
 </div>
 {{/if}}
 
 {{!-- Hero Designer only sets DAMAGETYPE on custom maneuvers; standard maneuvers always export 0 (None) and derive damage from EFFECT --}}
 {{#if item.system.DAMAGETYPE}}
     <div class="form-group" title="Hero Designer sets this only for custom maneuvers; standard maneuvers always export None and derive their damage from EFFECT.">
-        <label>DAMAGETYPE</label>
+        <label for="{{rootId}}-system.DAMAGETYPE">DAMAGETYPE</label>
         {{#if martialArtsDamageTypeChoices}}
-            <select name="system.DAMAGETYPE" data-dtype="Number">
+            <select id="{{rootId}}-system.DAMAGETYPE" name="system.DAMAGETYPE" data-dtype="Number">
                 {{selectOptions martialArtsDamageTypeChoices selected=item.system.DAMAGETYPE valueAttr="key" labelAttr="label"}}
             </select>
         {{else}}
@@ -288,36 +287,36 @@
 {{!-- FORCEFIELD --}}
 {{#if (isdefined item.system.PDLEVELS)}}
 <div class="form-group">
-    <label>PDLEVELS</label>
-    <input type="text" name="system.PDLEVELS" value="{{item.system.PDLEVELS}}" data-dtype="Number" step="1"
+    <label for="{{rootId}}-system.PDLEVELS">PDLEVELS</label>
+    <input id="{{rootId}}-system.PDLEVELS" type="text" name="system.PDLEVELS" value="{{item.system.PDLEVELS}}" data-dtype="Number" step="1"
         min="0" />
 </div>
 {{/if}}
 {{#if (isdefined item.system.EDLEVELS)}}
 <div class="form-group">
-    <label>EDLEVELS</label>
-    <input type="text" name="system.EDLEVELS" value="{{item.system.EDLEVELS}}" data-dtype="Number" step="1"
+    <label for="{{rootId}}-system.EDLEVELS">EDLEVELS</label>
+    <input id="{{rootId}}-system.EDLEVELS" type="text" name="system.EDLEVELS" value="{{item.system.EDLEVELS}}" data-dtype="Number" step="1"
         min="0" />
 </div>
 {{/if}}
 {{#if (isdefined item.system.MDLEVELS)}}
 <div class="form-group">
-    <label>MDLEVELS</label>
-    <input type="text" name="system.MDLEVELS" value="{{item.system.MDLEVELS}}" data-dtype="Number" step="1"
+    <label for="{{rootId}}-system.MDLEVELS">MDLEVELS</label>
+    <input id="{{rootId}}-system.MDLEVELS" type="text" name="system.MDLEVELS" value="{{item.system.MDLEVELS}}" data-dtype="Number" step="1"
         min="0" />
 </div>
 {{/if}}
 {{#if (isdefined item.system.FDLEVELS)}}
 <div class="form-group">
-    <label>FDLEVELS</label>
-    <input type="text" name="system.FDLEVELS" value="{{item.system.FDLEVELS}}" data-dtype="Number" step="1"
+    <label for="{{rootId}}-system.FDLEVELS">FDLEVELS</label>
+    <input id="{{rootId}}-system.FDLEVELS" type="text" name="system.FDLEVELS" value="{{item.system.FDLEVELS}}" data-dtype="Number" step="1"
         min="0" />
 </div>
 {{/if}}
 {{#if (isdefined item.system.POWDLEVELS)}}
 <div class="form-group">
-    <label>POWDLEVELS</label>
-    <input type="text" name="system.POWDLEVELS" value="{{item.system.POWDLEVELS}}" data-dtype="Number" step="1"
+    <label for="{{rootId}}-system.POWDLEVELS">POWDLEVELS</label>
+    <input id="{{rootId}}-system.POWDLEVELS" type="text" name="system.POWDLEVELS" value="{{item.system.POWDLEVELS}}" data-dtype="Number" step="1"
         min="0" />
 </div>
 {{/if}}
@@ -325,66 +324,66 @@
 {{!-- FORCEWALL/Barrier --}}
 {{#if (isdefined item.system.LENGTHLEVELS)}}
 <div class="form-group">
-    <label>LENGTHLEVELS</label>
-    <input type="text" name="system.LENGTHLEVELS" value="{{item.system.LENGTHLEVELS}}" data-dtype="Number" step="1"
+    <label for="{{rootId}}-system.LENGTHLEVELS">LENGTHLEVELS</label>
+    <input id="{{rootId}}-system.LENGTHLEVELS" type="text" name="system.LENGTHLEVELS" value="{{item.system.LENGTHLEVELS}}" data-dtype="Number" step="1"
         min="0" />
 </div>
 {{/if}}
 {{#if (isdefined item.system.HEIGHTLEVELS)}}
 <div class="form-group">
-    <label>HEIGHTLEVELS</label>
-    <input type="text" name="system.HEIGHTLEVELS" value="{{item.system.HEIGHTLEVELS}}" data-dtype="Number" step="1"
+    <label for="{{rootId}}-system.HEIGHTLEVELS">HEIGHTLEVELS</label>
+    <input id="{{rootId}}-system.HEIGHTLEVELS" type="text" name="system.HEIGHTLEVELS" value="{{item.system.HEIGHTLEVELS}}" data-dtype="Number" step="1"
         min="0" />
 </div>
 {{/if}}
 {{#if (isdefined item.system.WIDTHLEVELS)}}
 <div class="form-group">
-    <label>WIDTHLEVELS</label>
-    <input type="text" name="system.WIDTHLEVELS" value="{{item.system.WIDTHLEVELS}}" data-dtype="Number" step="1"
+    <label for="{{rootId}}-system.WIDTHLEVELS">WIDTHLEVELS</label>
+    <input id="{{rootId}}-system.WIDTHLEVELS" type="text" name="system.WIDTHLEVELS" value="{{item.system.WIDTHLEVELS}}" data-dtype="Number" step="1"
         min="0" />
 </div>
 {{/if}}
 {{#if (isdefined item.system.BODYLEVELS)}}
 <div class="form-group">
-    <label>BODYLEVELS</label>
-    <input type="text" name="system.BODYLEVELS" value="{{item.system.BODYLEVELS}}" data-dtype="Number" step="1"
+    <label for="{{rootId}}-system.BODYLEVELS">BODYLEVELS</label>
+    <input id="{{rootId}}-system.BODYLEVELS" type="text" name="system.BODYLEVELS" value="{{item.system.BODYLEVELS}}" data-dtype="Number" step="1"
         min="0" />
 </div>
 {{/if}}
 
 {{#if (isdefined item.system.USESTANDARDEFFECT)}}
 <div class="form-group">
-    <label>USESTANDARDEFFECT</label>
-    <input type="checkbox" name="system.USESTANDARDEFFECT" {{checked item.system.USESTANDARDEFFECT}}/>
+    <label for="{{rootId}}-system.USESTANDARDEFFECT">USESTANDARDEFFECT</label>
+    <input id="{{rootId}}-system.USESTANDARDEFFECT" type="checkbox" name="system.USESTANDARDEFFECT" {{checked item.system.USESTANDARDEFFECT}}/>
 </div>
 {{/if}}
 
 {{#if (isdefined item.system.AFFECTS_PRIMARY)}}
 <div class="form-group">
-    <label>AFFECTS_PRIMARY</label>
-    <input type="checkbox" name="system.AFFECTS_PRIMARY" {{checked item.system.AFFECTS_PRIMARY}}/>
+    <label for="{{rootId}}-system.AFFECTS_PRIMARY">AFFECTS_PRIMARY</label>
+    <input id="{{rootId}}-system.AFFECTS_PRIMARY" type="checkbox" name="system.AFFECTS_PRIMARY" {{checked item.system.AFFECTS_PRIMARY}}/>
 </div>
 {{/if}}
 
 {{#if (isdefined item.system.AFFECTS_TOTAL)}}
 <div class="form-group">
-    <label>AFFECTS_TOTAL</label>
-    <input type="checkbox" name="system.AFFECTS_TOTAL" {{checked item.system.AFFECTS_TOTAL}}/>
+    <label for="{{rootId}}-system.AFFECTS_TOTAL">AFFECTS_TOTAL</label>
+    <input id="{{rootId}}-system.AFFECTS_TOTAL" type="checkbox" name="system.AFFECTS_TOTAL" {{checked item.system.AFFECTS_TOTAL}}/>
 </div>
 {{/if}}
 
 {{#if (isdefined item.system.USE_END_RESERVE)}}
 <div class="form-group">
-    <label>USE_END_RESERVE</label>
-    <input type="checkbox" name="system.USE_END_RESERVE" {{checked item.system.USE_END_RESERVE}}/>
+    <label for="{{rootId}}-system.USE_END_RESERVE">USE_END_RESERVE</label>
+    <input id="{{rootId}}-system.USE_END_RESERVE" type="checkbox" name="system.USE_END_RESERVE" {{checked item.system.USE_END_RESERVE}}/>
 </div>
 {{/if}}
 
 
 {{#if (isdefined item.system.CHARACTERISTIC)}}
 <div class="form-group">
-    <label>CHARACTERISTIC</label>
-    <select name="system.CHARACTERISTIC">
+    <label for="{{rootId}}-system.CHARACTERISTIC">CHARACTERISTIC</label>
+    <select id="{{rootId}}-system.CHARACTERISTIC" name="system.CHARACTERISTIC">
         {{selectOptions skillCharacteristicOptions selected=item.system.CHARACTERISTIC}}
     </select>
 </div>
@@ -394,16 +393,16 @@
 {{!-- These flags exist on other schemas too but are only meaningful for skills --}}
 {{#if (and (eq item.type "skill") (isdefined item.system.LEVELSONLY))}}
 <div class="form-group">
-    <label>LEVELSONLY</label>
-    <input type="checkbox" name="system.LEVELSONLY" {{checked item.system.LEVELSONLY}}  
+    <label for="{{rootId}}-system.LEVELSONLY">LEVELSONLY</label>
+    <input id="{{rootId}}-system.LEVELSONLY" type="checkbox" name="system.LEVELSONLY" {{checked item.system.LEVELSONLY}}  
     {{#if (or (or item.system.FAMILIARITY item.system.EVERYMAN) item.system.PROFICIENCY)}}disabled{{/if}}/>
 </div>
 {{/if}}
 
 {{#if (and (eq item.type "skill") (isdefined item.system.FAMILIARITY))}}
 <div class="form-group">
-    <label>FAMILIARITY</label>
-    <input type="checkbox" name="system.FAMILIARITY" {{checked item.system.FAMILIARITY}} 
+    <label for="{{rootId}}-system.FAMILIARITY">FAMILIARITY</label>
+    <input id="{{rootId}}-system.FAMILIARITY" type="checkbox" name="system.FAMILIARITY" {{checked item.system.FAMILIARITY}} 
     {{#if (or item.system.LEVELSONLY item.system.PROFICIENCY)}}disabled{{/if}}/>
 </div>
 {{/if}}
@@ -411,40 +410,40 @@
 {{!-- if FAMILIARITY is present then EVERYMAN can be an option --}}
 {{#if (and (eq item.type "skill") (isdefined item.system.FAMILIARITY))}}
 <div class="form-group">
-    <label>EVERYMAN</label>
-    <input type="checkbox" name="system.EVERYMAN" {{checked item.system.EVERYMAN}}  
+    <label for="{{rootId}}-system.EVERYMAN">EVERYMAN</label>
+    <input id="{{rootId}}-system.EVERYMAN" type="checkbox" name="system.EVERYMAN" {{checked item.system.EVERYMAN}}  
     {{#if (or item.system.LEVELSONLY item.system.PROFICIENCY)}}disabled{{/if}}/>
 </div>
 {{/if}}
 
 {{#if (and (eq item.type "skill") (isdefined item.system.PROFICIENCY))}}
 <div class="form-group">
-    <label>PROFICIENCY</label>
-    <input type="checkbox" name="system.PROFICIENCY" {{checked item.system.PROFICIENCY}}  
+    <label for="{{rootId}}-system.PROFICIENCY">PROFICIENCY</label>
+    <input id="{{rootId}}-system.PROFICIENCY" type="checkbox" name="system.PROFICIENCY" {{checked item.system.PROFICIENCY}}  
     {{#if (or item.system.LEVELSONLY item.system.FAMILIARITY)}}disabled{{/if}}/>
 </div>
 {{/if}}
 
 {{#if (and (eq item.type "skill") (isdefined item.system.NATIVE_TONGUE))}}
 <div class="form-group">
-    <label>NATIVE TONGUE</label>
-    <input type="checkbox" name="system.NATIVE_TONGUE" {{checked item.system.NATIVE_TONGUE}} />
+    <label for="{{rootId}}-system.NATIVE_TONGUE">NATIVE TONGUE</label>
+    <input id="{{rootId}}-system.NATIVE_TONGUE" type="checkbox" name="system.NATIVE_TONGUE" {{checked item.system.NATIVE_TONGUE}} />
 </div>
 {{/if}}
 
 
 {{#if (isdefined item.system.SFX)}}
 <div class="form-group">
-    <label>SFX</label>
-    <input type="text" name="system.SFX" value="{{item.system.SFX}}" />
+    <label for="{{rootId}}-system.SFX">SFX</label>
+    <input id="{{rootId}}-system.SFX" type="text" name="system.SFX" value="{{item.system.SFX}}" />
 </div>
 {{/if}}
 
 {{#if item.system.chargeModifier}}
     <div class="form-group">
-        <label>Charges</label>
+        <label for="{{rootId}}-system.numCharges">Charges</label>
         <div class="resource-fraction">
-            <input type="text" name="system.numCharges" value="{{system.numCharges}}" data-dtype="Number" step="1"
+            <input id="{{rootId}}-system.numCharges" type="text" name="system.numCharges" value="{{system.numCharges}}" data-dtype="Number" step="1"
                 min="0" />
             <span class="resource-max" title="Maximum; edit with the CHARGES modifier">/ {{system.chargesMax}}</span>
         </div>
@@ -452,11 +451,10 @@
 
     {{#if item.system.chargeModifier.CLIPS}}
         <div class="form-group">
-            <label>Clips</label>
+            <label for="{{rootId}}-system.clipsTotal">Clips</label>
             <div class="resource-fraction">
-                <input type="text" name="system.clipsTotal" value="{{system.clipsTotal}}" data-dtype="Number"
-                    step="1" min="0"
-                    title="Usable clips: spares plus the loaded clip while it has charges" />
+                <input id="{{rootId}}-system.clipsTotal" type="text" name="system.clipsTotal" value="{{system.clipsTotal}}" data-dtype="Number"
+                    title="Usable clips: spares plus the loaded clip while it has charges" step="1" min="0" />
                 <span class="resource-max" title="Maximum; edit with the CLIPS adder">/ {{system.clipsMax}}</span>
             </div>
         </div>
@@ -466,8 +464,8 @@
 {{#with item}}
     {{#if this.isAblativeDefense}}
         <div class="form-group">
-            <label>Ablative Threshold Exceeded</label>
-            <input type="text" name="system.ablative" value="{{system.ablative}}" data-dtype="Number" step="1"
+            <label for="{{@root/rootId}}-system.ablative">Ablative Threshold Exceeded</label>
+            <input id="{{@root/rootId}}-system.ablative" type="text" name="system.ablative" value="{{system.ablative}}" data-dtype="Number" step="1"
                 min="0" />
         </div>
     {{/if}}

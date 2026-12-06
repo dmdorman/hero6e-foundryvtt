@@ -20,13 +20,13 @@
 
     {{#if isEnduranceReserve}}
         <div class="form-group">
-            <label>ENDURANCE (current)</label>
-            <input type="text" name="system.value" value="{{system.value}}" data-dtype="Number" step="1" />
+            <label for="{{rootId}}-reserve-endurance">ENDURANCE (current)</label>
+            <input id="{{rootId}}-reserve-endurance" type="text" name="system.value" value="{{system.value}}" data-dtype="Number" step="1" />
         </div>
 
         <div class="form-group">
-            <label>REC</label>
-            <input type="text" name="rec" value="{{rec}}" data-dtype="Number" step="1" />
+            <label for="{{rootId}}-reserve-rec">REC</label>
+            <input id="{{rootId}}-reserve-rec" type="text" name="rec" value="{{rec}}" data-dtype="Number" step="1" />
         </div>
 
         <hr />
@@ -34,21 +34,21 @@
 
     {{#if isVpp}}
         <div class="form-group">
-            <label>Control Cost</label>
-            <input type="text" name="vppControlCost" value="{{vppControlCost}}" data-dtype="Number" step="1" min="0"
-                {{#unless vppControlCostEditable}}disabled title="5e control cost is derived from the pool (pool / 2)"{{/unless}} />
+            <label for="{{rootId}}-vppControlCost">Control Cost</label>
+            <input id="{{rootId}}-vppControlCost" type="text" name="vppControlCost" value="{{vppControlCost}}" data-dtype="Number"
+                {{#unless vppControlCostEditable}}disabled title="5e control cost is derived from the pool (pool / 2)"{{/unless}} step="1" min="0" />
         </div>
     {{/if}}
 
     {{#if (eq item.type "equipment")}}
         <div class="form-group">
-            <label>Carried</label>
-            <input type="checkbox" name="system.CARRIED" {{checked system.CARRIED}} />
+            <label for="{{rootId}}-system.CARRIED">Carried</label>
+            <input id="{{rootId}}-system.CARRIED" type="checkbox" name="system.CARRIED" {{checked system.CARRIED}} />
         </div>
 
         <div class="form-group">
-            <label>Active</label>
-            <input type="checkbox" name="system.active" {{checked system.active}} />
+            <label for="{{rootId}}-system.active">Active</label>
+            <input id="{{rootId}}-system.active" type="checkbox" name="system.active" {{checked system.active}} />
         </div>
 
         <div class="form-group">
@@ -70,8 +70,8 @@
     {{!-- Adjustment Targets/Sources (possibly infinite number depending on modifiers and 5e vs 6e) --}}
     {{#each reduces as |input id|}}
         <div class="form-group">
-            <label>{{@root/item.system.XMLID}} From {{increment id 1}}</label>
-            <select name="reduces.{{id}}">
+            <label for="{{@root/rootId}}-reduces.{{id}}">{{@root/item.system.XMLID}} From {{increment id 1}}</label>
+            <select id="{{@root/rootId}}-reduces.{{id}}" name="reduces.{{id}}">
                 {{selectOptions @root/possibleReduces selected=input}}
             </select>
         </div>
@@ -79,8 +79,8 @@
 
     {{#each enhances as |input id|}}
         <div class="form-group">
-            <label>{{@root/item.system.XMLID}} To {{increment id 1}}</label>
-            <select name="enhances.{{id}}">
+            <label for="{{@root/rootId}}-enhances.{{id}}">{{@root/item.system.XMLID}} To {{increment id 1}}</label>
+            <select id="{{@root/rootId}}-enhances.{{id}}" name="enhances.{{id}}">
                 {{selectOptions @root/possibleEnhances selected=input}}
             </select>
         </div>

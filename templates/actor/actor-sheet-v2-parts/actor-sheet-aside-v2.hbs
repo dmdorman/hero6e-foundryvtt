@@ -33,8 +33,9 @@
                             <legend class="attribute-name box-title">Endurance</legend>
                             <div class="attribute-value multiple characteristic">
                                 <input name="Xsystem.characteristics.end.value" type="text"
-                                    value="{{this.value}}" data-dtype="Number" step="1"
-                                    class="{{#if (gt this.value this.max)}}over-max{{/if}}{{#if (lt this.value this.max)}} under-max{{/if}}">
+                                    value="{{this.value}}" data-dtype="Number"
+                                    class="{{#if (gt this.value this.max)}}over-max{{/if}}{{#if (lt this.value this.max)}} under-max{{/if}}"
+                                    step="1">
                                 <span class="sep"> / </span>
                                 <span>
                                     ({{this.max}})
@@ -49,9 +50,10 @@
                         <legend title="{{endReserve.name}}">END Reserve</legend>
                         <div class="attribute-value multiple characteristic">
                             <input name="endReserve.{{endReserve.id}}.value" type="text"
-                                value="{{endReserve.system.value}}" data-dtype="Number" step="1"
+                                value="{{endReserve.system.value}}" data-dtype="Number"
                                 class="{{#if (gt endReserve.system.value endReserve.system.LEVELS)}}over-max{{/if}}
-                                {{#if (lt endReserve.system.value endReserve.system.LEVELS)}} under-max{{/if}}">
+                                {{#if (lt endReserve.system.value endReserve.system.LEVELS)}} under-max{{/if}}"
+                                step="1">
                             <span class="sep"> / </span>
                             <span>
                                 ({{endReserve.system.LEVELS}})
@@ -66,8 +68,9 @@
                             <legend class="attribute-name box-title">Body</legend>
                             <div class="attribute-value multiple characteristic">
                                 <input name="Xsystem.characteristics.body.value" type="text"
-                                    value="{{this.value}}" data-dtype="Number" step="1"
-                                    class="{{#if (gt this.value this.max)}}over-max{{/if}}{{#if (lt this.value this.max)}} under-max{{/if}}">
+                                    value="{{this.value}}" data-dtype="Number"
+                                    class="{{#if (gt this.value this.max)}}over-max{{/if}}{{#if (lt this.value this.max)}} under-max{{/if}}"
+                                    step="1">
                                 <span class="sep"> / </span>
                                 <span>
                                     ({{this.max}})
@@ -83,8 +86,9 @@
                             <legend class="attribute-name box-title">Stun</legend>
                             <div class="attribute-value multiple characteristic">
                                 <input name="Xsystem.characteristics.stun.value" type="text"
-                                    value="{{this.value}}" data-dtype="Number" step="1"
-                                    class="{{#if (gt this.value this.max)}}over-max{{/if}}{{#if (lt this.value this.max)}} under-max{{/if}}">
+                                    value="{{this.value}}" data-dtype="Number"
+                                    class="{{#if (gt this.value this.max)}}over-max{{/if}}{{#if (lt this.value this.max)}} under-max{{/if}}"
+                                    step="1">
                                 <span class="sep"> / </span>
                                 <span>
                                     ({{this.max}})

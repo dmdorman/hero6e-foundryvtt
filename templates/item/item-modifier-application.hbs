@@ -3,15 +3,15 @@
     <section class="sheet-body">
 
         <div class="form-group">
-            <label>ALIAS</label>
-            <input type="text" name="mod.ALIAS" value="{{mod.ALIAS}}" />
+            <label for="{{rootId}}-mod.ALIAS">ALIAS</label>
+            <input id="{{rootId}}-mod.ALIAS" type="text" name="mod.ALIAS" value="{{mod.ALIAS}}" />
         </div>
 
         {{#if (isdefined mod.LEVELS)}}
             {{#unless editOptions.hideLEVELS}}
                 <div class="form-group">
-                    <label>LEVELS</label>
-                    <input type="text" name="mod.LEVELS" value="{{mod.LEVELS}}" data-dtype="Number" step="1"
+                    <label for="{{rootId}}-mod.LEVELS">LEVELS</label>
+                    <input id="{{rootId}}-mod.LEVELS" type="text" name="mod.LEVELS" value="{{mod.LEVELS}}" data-dtype="Number" step="1"
                         min="0" />
                 </div>
             {{/unless}}
@@ -21,61 +21,61 @@
         {{!-- Select for OPTIONID/OPTION/OPTION_ALIAS --}}
         {{#if editOptions.choices}}
             <div class="form-group">
-                <label>OPTION</label>
-                <select name="mod.OPTION">
+                <label for="{{rootId}}-mod.OPTION">OPTION</label>
+                <select id="{{rootId}}-mod.OPTION" name="mod.OPTION">
                     {{selectOptions editOptions.choices selected=mod.OPTION valueAttr="OPTION" labelAttr="OPTION_ALIAS"}}
                 </select>
             </div>
 
             <div class="form-group">
-                <label>OPTIONID</label>
-                <input disabled type="text" value="{{mod.OPTIONID}}" />
+                <label for="{{rootId}}-display.mod.OPTIONID">OPTIONID</label>
+                <input id="{{rootId}}-display.mod.OPTIONID" disabled type="text" value="{{mod.OPTIONID}}" />
             </div>
 
             <div class="form-group">
-                <label>OPTION_ALIAS</label>
-                <input disabled type="text" value="{{mod.OPTION_ALIAS}}" />
+                <label for="{{rootId}}-display.mod.OPTION_ALIAS">OPTION_ALIAS</label>
+                <input id="{{rootId}}-display.mod.OPTION_ALIAS" disabled type="text" value="{{mod.OPTION_ALIAS}}" />
             </div>
         {{else}}
             {{#if (isdefined mod.OPTIONID)}}
                 <div class="form-group">
-                    <label>OPTIONID</label>
-                    <input type="text" name="mod.OPTIONID" value="{{mod.OPTIONID}}" />
+                    <label for="{{rootId}}-mod.OPTIONID">OPTIONID</label>
+                    <input id="{{rootId}}-mod.OPTIONID" type="text" name="mod.OPTIONID" value="{{mod.OPTIONID}}" />
                 </div>
             {{/if}}
 
             {{#if (isdefined mod.OPTION)}}
                 <div class="form-group">
-                    <label>OPTION</label>
-                    <input type="text" name="mod.OPTION" value="{{mod.OPTION}}" />
+                    <label for="{{rootId}}-mod.OPTION">OPTION</label>
+                    <input id="{{rootId}}-mod.OPTION" type="text" name="mod.OPTION" value="{{mod.OPTION}}" />
                 </div>
             {{/if}}
 
             {{#if (isdefined mod.OPTION_ALIAS)}}
                 <div class="form-group">
-                    <label>OPTION_ALIAS</label>
-                    <input type="text" name="mod.OPTION_ALIAS" value="{{mod.OPTION_ALIAS}}" />
+                    <label for="{{rootId}}-mod.OPTION_ALIAS">OPTION_ALIAS</label>
+                    <input id="{{rootId}}-mod.OPTION_ALIAS" type="text" name="mod.OPTION_ALIAS" value="{{mod.OPTION_ALIAS}}" />
                 </div>
             {{/if}}
 
             {{#if (isdefined mod.ROLLALIAS)}}
                 <div class="form-group">
-                    <label>ROLLALIAS</label>
-                    <input type="text" name="mod.ROLLALIAS" value="{{mod.ROLLALIAS}}" />
+                    <label for="{{rootId}}-mod.ROLLALIAS">ROLLALIAS</label>
+                    <input id="{{rootId}}-mod.ROLLALIAS" type="text" name="mod.ROLLALIAS" value="{{mod.ROLLALIAS}}" />
                 </div>
             {{/if}}
         {{/if}}
 
         {{#if (isdefined mod.COMMENTS)}}
             <div class="form-group">
-                <label>COMMENTS</label>
-                <input type="text" name="mod.COMMENTS" value="{{mod.COMMENTS}}" />
+                <label for="{{rootId}}-mod.COMMENTS">COMMENTS</label>
+                <input id="{{rootId}}-mod.COMMENTS" type="text" name="mod.COMMENTS" value="{{mod.COMMENTS}}" />
             </div>
         {{/if}}
 
         <div class="form-group">
-            <label>BASECOST</label>
-            <input disabled type="text" value="{{mod.BASECOST}}" />
+            <label for="{{rootId}}-display.mod.BASECOST">BASECOST</label>
+            <input id="{{rootId}}-display.mod.BASECOST" disabled type="text" value="{{mod.BASECOST}}" />
         </div>
 
         {{!-- ADDERS --}}

@@ -2,7 +2,7 @@ import { createTemporaryItemAttackActionForApplyingDamage, generateChatMessage }
 import { HeroRoller } from "./dice.mjs";
 
 import { HEROSYS } from "../herosystem6e.mjs";
-import { HeroDialogV2 } from "../applications/api/hero-app-mixin.mjs";
+import { HeroDialogV2, newRenderRootId } from "../applications/api/hero-app-mixin.mjs";
 import { resolveIs5e } from "../utility/util.mjs";
 
 // v13 compatibility
@@ -57,7 +57,10 @@ export class GenericRoller {
     }
 
     static async toHit() {
-        const options = { ocv: canvas.tokens.controlled.at(0)?.actor?.getCharacteristic("ocv")?.value || 0 };
+        const options = {
+            ocv: canvas.tokens.controlled.at(0)?.actor?.getCharacteristic("ocv")?.value || 0,
+            rootId: newRenderRootId(),
+        };
         const template = await renderTemplate(`systems/${HEROSYS.module}/templates/system/heroRoll-toHit.hbs`, options);
 
         const userSelection = await HeroDialogV2.prompt({
@@ -99,6 +102,7 @@ export class GenericRoller {
 
     static async damage() {
         const options = {
+            rootId: newRenderRootId(),
             dice: 1,
             dicePlus: {
                 groupName: "dicePlus",

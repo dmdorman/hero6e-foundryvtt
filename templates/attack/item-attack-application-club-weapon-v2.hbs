@@ -6,8 +6,8 @@
 
     <div class="standard-attack-section flexrow">
         <div class="form-group">
-            <label>Hand-to-Hand Attack to club with</label>
-            <select name="clubWeaponId" id="clubWeaponId">
+            <label for="{{rootId}}-clubWeaponId">Hand-to-Hand Attack to club with</label>
+            <select name="clubWeaponId" id="{{rootId}}-clubWeaponId">
                 {{selectOptions possibleHkaItems selected=clubWeaponId valueAttr="id" labelAttr="label" disabled="disabled"}}
             </select>
         </div>

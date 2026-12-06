@@ -5,9 +5,10 @@
             {{#if this.valueTooltip}}data-tooltip="{{{this.valueTooltip}}}"{{/if}}
         >
             <input name="system.characteristics.{{this.key}}.value" type="number"
-                value="{{this.value}}" data-dtype="Number" step="1"
+                value="{{this.value}}" data-dtype="Number"
                 class="{{this.valueCssClass}}"
                 {{#if this.valueTitle}}disabled{{/if}}
+                step="1"
             >
         </div>
 

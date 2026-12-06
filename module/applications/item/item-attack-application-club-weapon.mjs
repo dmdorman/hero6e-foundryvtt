@@ -70,7 +70,7 @@ export class ItemAttackClubWeaponApplicationV2 extends HeroAppMixin(HandlebarsAp
      * The important piece is to supply a list of eligible HKA items on the
      * actor so the template can render them.
      */
-    async _prepareContext(/* options */) {
+    async _prepareContext(options) {
         const actor = this.data.actor ?? this.data.token?.actor;
 
         this.data.clubIcon = HeroSystem6eActorActiveEffects.statusEffectsObj.clubWeaponEffect.img;
@@ -97,7 +97,8 @@ export class ItemAttackClubWeaponApplicationV2 extends HeroAppMixin(HandlebarsAp
                   },
               ];
 
-        return this.data;
+        // The core context carries `rootId`.
+        return foundry.utils.mergeObject(await super._prepareContext(options), this.data);
     }
 
     /**
