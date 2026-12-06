@@ -23,7 +23,7 @@
                         </div>
 
                         <div class="item-column item-controls">
-                            <input class="effect-toggle" data-action="toggleEffect" type="checkbox" 
+                            <input class="effect-toggle" data-action="toggleEffect" type="checkbox" aria-label="{{this.nameExtended}}" 
                             {{checked (and (not this.disabled) (not this.isSuppressed))}} data-dtype="Boolean"
                                 {{#if this.isSuppressed}}disabled{{/if}} 
                             />

@@ -38,18 +38,18 @@
         <div class="multi-attack-options target-container">
           <div class="target-info-header">
             {{!-- could probably do this as an #each and pass it in if there are variations --}}
-            <div>Target</div>
-            <div>Attack</div>
+            <div id="{{rootId}}-multiAttackTargetHeader">Target</div>
+            <div id="{{rootId}}-multiAttackItemHeader">Attack</div>
             <div>+/-</div>
           </div>
           {{#each action.maneuver.attackKeys as |multiAttack index|}}
             <div class="target-info-row">
-              <select class="ellipsis-text target-name" name="{{multiAttack.attackKey}}-target" id="{{multiAttack.attackKey}}-target" {{#if @root/action.current.missed}}disabled{{/if}} >
+              <select class="ellipsis-text target-name" name="{{multiAttack.attackKey}}-target" id="{{@root/rootId}}-{{multiAttack.attackKey}}-target" aria-labelledby="{{@root/rootId}}-multiAttackTargetHeader" {{#if @root/action.current.missed}}disabled{{/if}} >
                 {{#each @root/targets as |target|}}
                   <option value={{target.id}} {{#if (eq target.id multiAttack.targetKey)}}selected{{/if}}>{{target.name}}</option>
                 {{/each}}
               </select>
-              <select name="{{multiAttack.attackKey}}" id="{{multiAttack.attackKey}}" {{#if @root/action.current.missed}}disabled{{/if}}>
+              <select name="{{multiAttack.attackKey}}" id="{{@root/rootId}}-{{multiAttack.attackKey}}" aria-labelledby="{{@root/rootId}}-multiAttackItemHeader" {{#if @root/action.current.missed}}disabled{{/if}}>
                 {{#each @root/multiAttackItems as |item|}}
                   <option value={{item.id}}{{#if (eq item.id multiAttack.itemKey)}} selected{{/if}}>{{item.name}}</option>
                 {{/each}}
@@ -315,15 +315,15 @@
       {{!-- Penalty Skill Levels --}}
       {{#if psls.length}}
         <div class="form-group">
-          <label>
+          <label id="{{rootId}}-pslCaption">
             Penalty Skill Levels
           </label>
-          <div>
+          <div role="group" aria-labelledby="{{rootId}}-pslCaption">
             <table>
               {{#each psls}}
                 <tr>
                   <td style="width:1%">
-                    <input class="item-toggle" id="{{this.id}}" type="checkbox" name="{{this.id}}.system.checked" {{checked
+                    <input class="item-toggle" id="{{@root/rootId}}-{{this.id}}" type="checkbox" aria-label="{{this.system.description}}" name="{{this.id}}.system.checked" {{checked
                       this.system.checked}} data-dtype="Boolean" />
                   </td>
                   <td style="text-align:left">

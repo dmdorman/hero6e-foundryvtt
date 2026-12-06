@@ -50,7 +50,7 @@
         </div>
         
         <div class="item-column item-carried">
-            <input class="item-update" type="checkbox" {{checked
+            <input class="item-update" type="checkbox" aria-label="{{this.name}} carried" {{checked
                     this.isCarried}} data-action="carried" data-dtype="Boolean" {{#if this.isCarriedLockedToParent}}disabled{{/if}} />
         </div>
 

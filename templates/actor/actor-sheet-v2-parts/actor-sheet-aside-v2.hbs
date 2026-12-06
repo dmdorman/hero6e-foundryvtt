@@ -32,7 +32,7 @@
                         <fieldset class="attribute health {{#if (getScopedFlagValue actor @root/gameSystemId "uploading")}}uploading-blur{{/if}}" data-ability="end">
                             <legend class="attribute-name box-title">Endurance</legend>
                             <div class="attribute-value multiple characteristic">
-                                <input name="Xsystem.characteristics.end.value" type="text"
+                                <input name="Xsystem.characteristics.end.value" type="text" aria-label="Endurance"
                                     value="{{this.value}}" data-dtype="Number"
                                     class="{{#if (gt this.value this.max)}}over-max{{/if}}{{#if (lt this.value this.max)}} under-max{{/if}}"
                                     step="1">
@@ -49,7 +49,7 @@
                     <fieldset class="attribute health {{#if (getScopedFlagValue actor @root/gameSystemId "uploading")}}uploading-blur{{/if}}" data-ability="endReserve" >
                         <legend title="{{endReserve.name}}">END Reserve</legend>
                         <div class="attribute-value multiple characteristic">
-                            <input name="endReserve.{{endReserve.id}}.value" type="text"
+                            <input name="endReserve.{{endReserve.id}}.value" type="text" aria-label="END Reserve"
                                 value="{{endReserve.system.value}}" data-dtype="Number"
                                 class="{{#if (gt endReserve.system.value endReserve.system.LEVELS)}}over-max{{/if}}
                                 {{#if (lt endReserve.system.value endReserve.system.LEVELS)}} under-max{{/if}}"
@@ -67,7 +67,7 @@
                         <fieldset class="attribute health {{#if (getScopedFlagValue actor @root/gameSystemId "uploading")}}uploading-blur{{/if}}" data-ability="body">
                             <legend class="attribute-name box-title">Body</legend>
                             <div class="attribute-value multiple characteristic">
-                                <input name="Xsystem.characteristics.body.value" type="text"
+                                <input name="Xsystem.characteristics.body.value" type="text" aria-label="Body"
                                     value="{{this.value}}" data-dtype="Number"
                                     class="{{#if (gt this.value this.max)}}over-max{{/if}}{{#if (lt this.value this.max)}} under-max{{/if}}"
                                     step="1">
@@ -85,7 +85,7 @@
                         <fieldset class="attribute health {{#if (getScopedFlagValue actor @root/gameSystemId "uploading")}}uploading-blur{{/if}}" data-ability="stun">
                             <legend class="attribute-name box-title">Stun</legend>
                             <div class="attribute-value multiple characteristic">
-                                <input name="Xsystem.characteristics.stun.value" type="text"
+                                <input name="Xsystem.characteristics.stun.value" type="text" aria-label="Stun"
                                     value="{{this.value}}" data-dtype="Number"
                                     class="{{#if (gt this.value this.max)}}over-max{{/if}}{{#if (lt this.value this.max)}} under-max{{/if}}"
                                     step="1">
@@ -102,7 +102,7 @@
                     <fieldset class="attribute heroic-action-points {{#if (getScopedFlagValue actor @root/gameSystemId "uploading")}}uploading-blur{{/if}}" data-ability="hap">
                         <legend class="attribute-name box-title" title="Heroic Action Points">HAP</legend>
                         <div class="attribute-value multiple characteristic">
-                            <input name="system.hap.value" type="text"
+                            <input name="system.hap.value" type="text" aria-label="Heroic Action Points"
                                 value="{{actor.system.hap.value}}" data-dtype="Number" step="1" min="0"
                                 >
                         </div>
