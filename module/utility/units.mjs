@@ -120,7 +120,12 @@ export function weightFromDisplayUnits(displayWeight) {
     return metricUnitsEnabled() ? convertKgToLbs(displayWeight) : displayWeight;
 }
 
-export function getMonetaryUnits(/*actor*/) {
+/**
+ * Currency the campaign trades in, spelled the way a sheet should name it.
+ *
+ * @returns {string} The active currency.
+ */
+export function getMonetaryUnits() {
     // PH: FIXME: Get them from the HDC campaign rules otherwise default to $
     return "$";
 }

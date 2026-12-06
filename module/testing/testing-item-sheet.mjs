@@ -166,6 +166,25 @@ function findCell(sheet, name, item) {
 }
 
 /**
+ * Find the label of one cell of a rendered sheet.
+ *
+ * @param {object} sheet Rendered item sheet.
+ * @param {string} name `name` attribute the cell carries.
+ * @param {HeroSystem6eItem} item Item the sheet belongs to, for the error text.
+ * @returns {HTMLLabelElement} The label.
+ * @throws {Error} When the sheet renders no such label.
+ */
+function findCellLabel(sheet, name, item) {
+    const label = sheet.element.querySelector(`label[for="${name}"]`);
+
+    if (!label) {
+        throw new Error(`No label for cell "${name}" rendered for ${item.name} (${item.type}/${item.system.XMLID})`);
+    }
+
+    return label;
+}
+
+/**
  * Type into cells in order, wait for each write to land, then report what one further cell drew.
  *
  * An edited cell answers whether its write happened. The read cell answers whether the document kept a
@@ -688,6 +707,120 @@ export function registerItemSheetTests(quench) {
                             readWeightCell(item).text,
                             "the cell restored pounds into a cell labelled kilograms",
                         ).to.equal("100");
+                    });
+                });
+
+                /**
+                 * The Price cell of an equipment sheet.
+                 *
+                 * Price takes no conversion where Weight takes one: the item stores one number, and the campaign
+                 * names one currency. The cell still has to say which currency it takes. `getMonetaryUnits`
+                 * answers that name, and `unitPriceDisplay` and `totalPriceDisplay` already prefix it to the
+                 * money a player reads on an actor sheet, where the drawn text carries the symbol. The Price
+                 * cell holds a bare number, so only its label can name the currency.
+                 *
+                 * Two cases read that label. One draws the currency this system ships, and one swaps the helper
+                 * for a currency no campaign trades in. A label written as `Price ($)` in markup passes the
+                 * first and fails the second, because it answers no helper.
+                 */
+                describe("Price cell currency", function () {
+                    /** Stored price. Two decimals, the most the cell's `step="0.01"` admits. */
+                    const STORED_PRICE = 12.34;
+
+                    /** A currency marker nothing else draws, so only a stubbed helper can put it on screen. */
+                    const STUB_CURRENCY = "¤";
+
+                    /**
+                     * Create an equipment item holding one price, and render its sheet.
+                     *
+                     * `createEmbeddedDocuments` rather than an import: no Hero Designer export in this file
+                     * carries an EQUIPMENT element with a PRICE attribute, the gap noted at the top of the file.
+                     * AID names a real power entry, so no render logs `Unable to find 6e power entry`.
+                     *
+                     * @param {HeroSystem6eActor} owner Actor that owns the item.
+                     * @returns {Promise<HeroSystem6eItem>} The item whose sheet renders.
+                     * @throws {Error} When Foundry creates no equipment item.
+                     */
+                    async function openPriceCell(owner) {
+                        const [item] = await owner.createEmbeddedDocuments("Item", [
+                            {
+                                name: "Price currency",
+                                type: "equipment",
+                                system: { XMLID: "AID", PRICE: STORED_PRICE },
+                            },
+                        ]);
+
+                        if (!item) {
+                            throw new Error("Fixture created no equipment item");
+                        }
+
+                        await item.sheet.render({ force: true });
+
+                        return item;
+                    }
+
+                    /**
+                     * Read the text the Price cell's label draws, unit included.
+                     *
+                     * @param {HeroSystem6eItem} ownedItem Item whose sheet renders.
+                     * @returns {string} The label text.
+                     */
+                    function readPriceLabel(ownedItem) {
+                        return findCellLabel(ownedItem.sheet, "system.PRICE", ownedItem).textContent.trim();
+                    }
+
+                    /** Equipment item this case rendered, so the teardown can close its sheet. */
+                    let item = null;
+
+                    beforeEach(async function () {
+                        actor = await createFixtureActor(this, false);
+                    });
+
+                    afterEach(async function () {
+                        await item?.sheet.close();
+                        item = null;
+                    });
+
+                    it("names the shipped currency on the Price cell", async function () {
+                        item = await openPriceCell(actor);
+
+                        expect(
+                            readPriceLabel(item),
+                            "the Price cell named no currency, or named one other than the shipped one",
+                        ).to.equal("Price ($)");
+                    });
+
+                    it(`names ${STUB_CURRENCY} when the currency helper answers ${STUB_CURRENCY}`, async function () {
+                        // Swap the helper the template calls, and put the shipped one back whatever the case does.
+                        const shippedHelper = Handlebars.helpers.getMonetaryUnits;
+                        Handlebars.registerHelper("getMonetaryUnits", () => STUB_CURRENCY);
+
+                        try {
+                            item = await openPriceCell(actor);
+
+                            expect(
+                                readPriceLabel(item),
+                                "the Price cell named a currency of its own rather than the one the helper answers",
+                            ).to.equal(`Price (${STUB_CURRENCY})`);
+                        } finally {
+                            Handlebars.registerHelper("getMonetaryUnits", shippedHelper);
+                        }
+                    });
+
+                    it("stores a typed price as the number typed", async function () {
+                        // The Price cell takes no conversion, unlike the Weight cell. A writer that converted, or
+                        // a label that pushed its symbol into the value, lands a number other than the one typed.
+                        item = await openPriceCell(actor);
+
+                        const input = findCell(item.sheet, "system.PRICE", item);
+                        input.value = "99.95";
+                        input.dispatchEvent(new Event("change", { bubbles: true }));
+
+                        const landed = await waitUntil(() => item._source.system.PRICE === 99.95, WRITE_SETTLE_MS);
+
+                        expect(landed, `a typed 99.95 left ${item._source.system.PRICE} stored, not 99.95`).to.equal(
+                            true,
+                        );
                     });
                 });
             });
