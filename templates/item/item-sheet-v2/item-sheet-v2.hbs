@@ -52,9 +52,8 @@
         </div>
 
         <div class="form-group">
-            <label>Weight</label>
-            <input type="text" name="system.WEIGHT" value="{{system.WEIGHT}}" data-dtype="Number" step="0.01"
-                min="0" />
+            <label for="system.WEIGHT">{{#if (equal (getHeftUnits) "kg")}}{{localize "ActorSheet.Mass"}}{{else}}{{localize "ActorSheet.Weight"}}{{/if}} ({{getHeftUnits}})</label>
+            {{numberInput (weightInDisplayUnits system.WEIGHT) name="system.WEIGHT" step=0.01 min=0}}
         </div>
 
         <div class="form-group">

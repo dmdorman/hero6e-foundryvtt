@@ -1,6 +1,7 @@
 import { HeroSystem6eItem } from "../item/item.mjs";
 import { HeroSystem6eItemPower } from "../item/HeroSystem6eTypeDataModels.mjs";
 import { createQuenchActor, deleteQuenchActor, waitUntil } from "./quench-helper.mjs";
+import { getAndSetGameSetting } from "../settings/settings-helpers.mjs";
 
 /**
  * Item sheet tests: the cells the sheet renders, which of them a player may edit, and whether an edit
@@ -11,7 +12,8 @@ import { createQuenchActor, deleteQuenchActor, waitUntil } from "./quench-helper
  *
  * Fixtures are Hero Designer markup, copied verbatim below, never assembled attributes. A hand-built
  * element tests the importer against attributes no export produces, and it hides which attribute
- * carries the rule under test. Provenance names the export each element came from.
+ * carries the rule under test. Provenance names the export each element came from. Equipment breaks that
+ * rule: no export here carries an EQUIPMENT element with a WEIGHT attribute.
  *
  * Each case drives the real sheet rather than a rendered template string. The sheet owns three things a
  * string cannot show: the context it hands its partials, the delegated change listener that persists
@@ -222,7 +224,7 @@ export function registerItemSheetTests(quench) {
     quench.registerBatch(
         `${game.system.id}.item.sheet`,
         (context) => {
-            const { afterEach, describe, expect, it } = context;
+            const { afterEach, beforeEach, describe, expect, it } = context;
 
             describe("Item sheet", function () {
                 /** Actor holding this case's fixture item. */
@@ -493,6 +495,199 @@ export function registerItemSheetTests(quench) {
                         // stay out of the addition.
                         expect(edits[1].derived, "2 rPD totals 2, not 6 with the 4 m of length added in").to.equal(2);
                         expect(drawn.value, "the LEVELS cell drew something other than the rPD total").to.equal("2");
+                    });
+                });
+
+                /**
+                 * The Weight cell of an equipment sheet.
+                 *
+                 * Items store pounds. The cell draws the unit `metricUnits` picks, and its writer converts
+                 * back. Both halves must agree. A draw that converts with a writer that does not turns a typed
+                 * 100 kg into 100 lb. Encumbrance then sums the wrong figure.
+                 *
+                 * Expectations stay literal, for the reason stated in "Unit display" of
+                 * `testing-utility-numeric-input.mjs`.
+                 */
+                describe("Weight cell units", function () {
+                    /** Stored pounds. 123.456 lb is 55.998699630720004 kg, so neither unit draws clean. */
+                    const STORED_WEIGHT_LBS = 123.456;
+
+                    /** 100 kg in pounds: 100 / kgPerLb. */
+                    const HUNDRED_KG_IN_POUNDS = 220.46226218487757;
+
+                    const UNIT_CASES = [
+                        { metric: false, label: "Weight (lbs)", drawn: "123.46", typedToPounds: 100 },
+                        { metric: true, label: "Mass (kg)", drawn: "56", typedToPounds: HUNDRED_KG_IN_POUNDS },
+                    ];
+
+                    /**
+                     * Create the equipment item.
+                     *
+                     * `_preCreate` rejects an item with no XMLID. AID names a real power entry, so no render
+                     * logs `Unable to find 6e power entry`.
+                     *
+                     * @param {HeroSystem6eActor} owner Actor that owns the item.
+                     * @returns {Promise<HeroSystem6eItem>} The created item.
+                     * @throws {Error} When Foundry creates no item.
+                     */
+                    async function createEquipment(owner) {
+                        const [item] = await owner.createEmbeddedDocuments("Item", [
+                            {
+                                name: "Weight units",
+                                type: "equipment",
+                                system: { XMLID: "AID", WEIGHT: STORED_WEIGHT_LBS },
+                            },
+                        ]);
+
+                        if (!item) {
+                            throw new Error("Fixture created no equipment item");
+                        }
+
+                        return item;
+                    }
+
+                    /**
+                     * Create the fixture item and render its sheet in the units one case asks for.
+                     *
+                     * @param {HeroSystem6eActor} owner Actor that owns the item.
+                     * @param {boolean} metric True draws kilograms.
+                     * @returns {Promise<HeroSystem6eItem>} The item whose sheet renders.
+                     */
+                    async function openWeightCell(owner, metric) {
+                        await getAndSetGameSetting("metricUnits", metric);
+
+                        const item = await createEquipment(owner);
+                        await item.sheet.render({ force: true });
+
+                        return item;
+                    }
+
+                    /**
+                     * Find the Weight cell of a rendered sheet.
+                     *
+                     * @param {HeroSystem6eItem} item Item whose sheet renders.
+                     * @returns {HTMLInputElement} The cell.
+                     * @throws {Error} When the sheet renders no Weight cell.
+                     */
+                    function findWeightCell(item) {
+                        const input = item.sheet.element.querySelector('input[name="system.WEIGHT"]');
+
+                        if (!input) {
+                            throw new Error(`No Weight cell rendered for ${item.name}`);
+                        }
+
+                        return input;
+                    }
+
+                    /**
+                     * Read the Weight cell of a rendered sheet.
+                     *
+                     * @param {HeroSystem6eItem} item Item whose sheet renders.
+                     * @returns {{text: string, label: string}} The text the cell holds and the label above it.
+                     */
+                    function readWeightCell(item) {
+                        return {
+                            text: findWeightCell(item).value,
+                            label: item.sheet.element.querySelector('label[for="system.WEIGHT"]').textContent.trim(),
+                        };
+                    }
+
+                    /**
+                     * Type into the Weight cell of a rendered sheet.
+                     *
+                     * The cell's change handler runs to completion inside the dispatch, including its reject
+                     * path, so a caller needs no wait to see a rejection.
+                     *
+                     * @param {HeroSystem6eItem} item Item whose sheet renders.
+                     * @param {string} text Text to type.
+                     * @returns {void}
+                     */
+                    function typeIntoWeightCell(item, text) {
+                        const input = findWeightCell(item);
+
+                        input.value = text;
+                        input.dispatchEvent(new Event("change", { bubbles: true }));
+                    }
+
+                    /** Equipment item this case edited, so the teardown can close its sheet. */
+                    let item = null;
+
+                    /** The client's `metricUnits` value before the case ran. */
+                    let originalMetricUnits;
+
+                    beforeEach(async function () {
+                        // Hold the client's value and start every case from imperial.
+                        originalMetricUnits = await getAndSetGameSetting("metricUnits", false);
+                        actor = await createFixtureActor(this, false);
+                    });
+
+                    afterEach(async function () {
+                        await item?.sheet.close();
+                        item = null;
+                        await getAndSetGameSetting("metricUnits", originalMetricUnits);
+                    });
+
+                    for (const unitCase of UNIT_CASES) {
+                        const mode = unitCase.metric ? "metric" : "imperial";
+
+                        it(`draws ${unitCase.drawn} for ${STORED_WEIGHT_LBS} stored pounds in ${mode} units`, async function () {
+                            item = await openWeightCell(actor, unitCase.metric);
+
+                            expect(readWeightCell(item).text, "the cell drew the wrong number").to.equal(
+                                unitCase.drawn,
+                            );
+                        });
+
+                        it(`names ${unitCase.label} on the cell in ${mode} units`, async function () {
+                            item = await openWeightCell(actor, unitCase.metric);
+
+                            expect(
+                                readWeightCell(item).label,
+                                "the Weight label named no unit, or the wrong one",
+                            ).to.equal(unitCase.label);
+                        });
+
+                        it(`stores ${unitCase.typedToPounds} pounds for a typed 100 in ${mode} units`, async function () {
+                            item = await openWeightCell(actor, unitCase.metric);
+
+                            typeIntoWeightCell(item, "100");
+                            const landed = await waitUntil(
+                                () => item._source.system.WEIGHT === unitCase.typedToPounds,
+                                WRITE_SETTLE_MS,
+                            );
+
+                            expect(
+                                landed,
+                                `a typed 100 left ${item._source.system.WEIGHT} pounds, not ${unitCase.typedToPounds}`,
+                            ).to.equal(true);
+                        });
+                    }
+
+                    it("restores kilograms and issues no write when a rejected edit lands in the cell", async function () {
+                        item = await openWeightCell(actor, true);
+                        await item.update({ "system.WEIGHT": HUNDRED_KG_IN_POUNDS });
+                        await item.sheet.render({ force: true });
+
+                        // Count writes instead of waiting for one that must never arrive. A rejection lands
+                        // inside the dispatched change event, so the count is final when the dispatch returns.
+                        const writes = [];
+                        const update = item.update.bind(item);
+                        item.update = (data, options) => {
+                            writes.push(data);
+                            return update(data, options);
+                        };
+
+                        try {
+                            typeIntoWeightCell(item, "abc");
+                        } finally {
+                            delete item.update;
+                        }
+
+                        expect(writes, "a rejected edit reached item.update").to.deep.equal([]);
+                        expect(
+                            readWeightCell(item).text,
+                            "the cell restored pounds into a cell labelled kilograms",
+                        ).to.equal("100");
                     });
                 });
             });

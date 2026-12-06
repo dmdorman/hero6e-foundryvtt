@@ -11,6 +11,7 @@ import { HeroAdderModel, HeroModifierModel } from "../../item/HeroSystem6eTypeDa
 import { ItemModifierApplicationV2 } from "./item-modifier-application.mjs";
 import { HeroAppMixin, HeroDialogV2 } from "../api/hero-app-mixin.mjs";
 import { commitNumericInput } from "../../utility/numeric-input.mjs";
+import { weightFromDisplayUnits } from "../../utility/units.mjs";
 
 // REF: https://foundryvtt.wiki/en/development/guides/converting-to-appv2
 // REF: https://foundryvtt.wiki/en/development/guides/applicationV2-conversion-guide
@@ -283,69 +284,62 @@ export class HeroSystemItemSheetV2 extends HeroAppMixin(HandlebarsApplicationMix
     async #writeItemInput(name, value) {
         const item = this.item;
 
-        // CHARGES and CLIPS route through their DataModel helpers
-        if (name === "system.numCharges") {
-            return item.system.setChargesAndSave(value);
-        }
-        if (name === "system.clipsTotal") {
-            return item.system.setClipsTotalAndSave(value);
-        }
+        const choices = item.baseInfo?.editOptions?.choices;
+        const cslMatch = name.match(/^system\.csl\.(\d+)$/);
 
-        // Endurance Reserve REC is the LEVELS of a nested ENDURANCERESERVEREC power
-        if (name === "rec") {
+        // One branch per name, and each returns except the OPTION branch: an unknown option, or one that
+        // changes nothing, reaches the generic write below.
+        if (name === "system.numCharges") {
+            // CHARGES routes through its DataModel helper
+            return item.system.setChargesAndSave(value);
+        } else if (name === "system.clipsTotal") {
+            // CLIPS routes through its DataModel helper
+            return item.system.setClipsTotalAndSave(value);
+        } else if (name === "system.WEIGHT") {
+            // Items store pounds. The Weight cell draws and accepts the unit the player chose, so only the
+            // drawn text changes unit.
+            return item.update({ "system.WEIGHT": weightFromDisplayUnits(value) });
+        } else if (name === "rec") {
+            // Endurance Reserve REC is the LEVELS of a nested ENDURANCERESERVEREC power
             const ENDURANCERESERVEREC = item.findModsByXmlid("ENDURANCERESERVEREC");
             if (ENDURANCERESERVEREC) {
                 ENDURANCERESERVEREC.LEVELS = value;
                 await item.update({ "system.POWER": item.system.POWER });
             }
             return undefined;
-        }
-
-        // VPP control cost is the LEVELS of a CONTROLCOST adder
-        if (name === "vppControlCost") {
+        } else if (name === "vppControlCost") {
+            // VPP control cost is the LEVELS of a CONTROLCOST adder
             const CONTROLCOST = item.findModsByXmlid("CONTROLCOST");
             if (CONTROLCOST) {
                 CONTROLCOST.LEVELS = value;
                 await item.update({ [`system.${CONTROLCOST.xmlTag}`]: item.system[CONTROLCOST.xmlTag] });
             }
             return undefined;
-        }
-
-        // Attack toggles on CSL/PSL type items become custom adders
-        if (name.startsWith("attacks.")) {
+        } else if (name.startsWith("attacks.")) {
+            // Attack toggles on CSL/PSL type items become custom adders
             return this.#toggleAttackAdder(name.slice("attacks.".length), value);
-        }
-
-        // Adjustment source/target selects combine into system.INPUT
-        if (/^(reduces|enhances)\.\d+$/.test(name)) {
+        } else if (/^(reduces|enhances)\.\d+$/.test(name)) {
+            // Adjustment source/target selects combine into system.INPUT
             return this.#updateAdjustmentInput();
-        }
-
-        // OPTION selections cascade OPTIONID/OPTION_ALIAS/BASECOST/etc from editOptions.choices
-        const choices = item.baseInfo?.editOptions?.choices;
-        if (name === "system.OPTION" && choices) {
+        } else if (name === "system.OPTION" && choices) {
+            // OPTION selections cascade OPTIONID/OPTION_ALIAS/BASECOST/etc from editOptions.choices
             const choice = choices.find((c) => c.OPTION === value);
             if (choice && item.system.OPTIONID !== choice.OPTIONID) {
-                const changes = Object.keys(choice).reduce(
+                const cascaded = Object.keys(choice).reduce(
                     (accum, key) => {
                         accum[`system.${key}`] = choice[key];
                         return accum;
                     },
                     { "system.OPTION": value },
                 );
-                return item.update(changes);
+                return item.update(cascaded);
             }
-        }
-
-        // CSL entries live in an ArrayField, which Foundry can only replace wholesale
-        const cslMatch = name.match(/^system\.csl\.(\d+)$/);
-        if (cslMatch) {
+        } else if (cslMatch) {
+            // CSL entries live in an ArrayField, which Foundry can only replace wholesale
             const csl = [...item.system.csl];
             csl[Number(cslMatch[1])] = value;
             return item.update({ "system.csl": csl });
-        }
-
-        if (!foundry.utils.hasProperty(item, name)) {
+        } else if (!foundry.utils.hasProperty(item, name)) {
             console.error(`Unhandled INPUT name="${name}"`);
             return undefined;
         }

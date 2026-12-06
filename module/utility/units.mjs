@@ -105,6 +105,21 @@ export function weightInDisplayUnits(massInLbs) {
     return metricUnitsEnabled() ? convertLbsToKg(massInLbs) : massInLbs;
 }
 
+/**
+ * Pounds to store for a weight the player entered in the unit a sheet draws.
+ *
+ * The inverse of `weightInDisplayUnits`: a metric sheet takes kilograms, every other sheet takes pounds.
+ * How much precision survives the commit depends on the text the field drew, because the field's declared
+ * `step` rounds what it shows.
+ *
+ * @param {number} displayWeight Weight as entered: kilograms when metric, pounds otherwise.
+ *
+ * @returns {number} Weight in pounds, for storage.
+ */
+export function weightFromDisplayUnits(displayWeight) {
+    return metricUnitsEnabled() ? convertKgToLbs(displayWeight) : displayWeight;
+}
+
 export function getMonetaryUnits(/*actor*/) {
     // PH: FIXME: Get them from the HDC campaign rules otherwise default to $
     return "$";
