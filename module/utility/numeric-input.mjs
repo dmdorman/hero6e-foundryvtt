@@ -25,13 +25,6 @@
  * The browser enforces what it can during typing. This module is the backstop, because a cleared
  * `input type="number"` still reports an empty string and a browser still accepts an exponent such as
  * `1e5`.
- *
- * `commitNumericInput` is the entry point both sheets use. A sheet hands it the input and a writer, and the
- * writer sees only an accepted value.
- *
- * The adder and modifier editor persists on form submit rather than on one input's change, so it cannot use
- * `commitNumericInput`. It calls `declaresNumberContract`, `validateNumericInput`, and `rejectNumericInput`
- * directly, so both paths read the same markup contract and raise the same message.
  */
 
 /** Allowed `step` values, mapped to the decimal places they permit. */
@@ -250,67 +243,6 @@ function boundAttribute(input, name) {
 }
 
 /**
- * State what a contract accepts, for the player-facing message.
- *
- * @param {{decimals: number, min: number|null, max: number|null}} contract The resolved contract.
- *
- * @returns {string} One short phrase.
- */
-export function describeNumericSchema(contract) {
-    const places = decimalPhraseFor(contract.decimals);
-    const bounds = describeBounds(contract);
-    const core = `digits with ${places}, no exponent`;
-
-    if (bounds === "") {
-        return core;
-    }
-
-    return `${core}, ${bounds}`;
-}
-
-/**
- * State the decimal places, for the player-facing message.
- *
- * @param {number} decimals Decimal places the field allows.
- *
- * @returns {string} One short phrase.
- */
-function decimalPhraseFor(decimals) {
-    if (decimals === 1) {
-        return "one decimal place";
-    }
-
-    if (decimals === 2) {
-        return "up to two decimal places";
-    }
-
-    return "no decimal point";
-}
-
-/**
- * State the declared bounds, for the player-facing message.
- *
- * @param {{min: number|null, max: number|null}} contract The bounds of a resolved contract.
- *
- * @returns {string} The bound phrase, or an empty string when the range is open.
- */
-function describeBounds({ min, max }) {
-    if (min !== null && max !== null) {
-        return `between ${min} and ${max}`;
-    }
-
-    if (min !== null) {
-        return `at least ${min}`;
-    }
-
-    if (max !== null) {
-        return `at most ${max}`;
-    }
-
-    return "";
-}
-
-/**
  * State whether one input carries a number contract the sheet must enforce.
  *
  * Markup opts a field in with `type="number"` or `data-dtype="Number"`. Only an `<input>` carries such a
@@ -374,106 +306,32 @@ export function validateNumericInput(input) {
 }
 
 /**
- * Find the words a player uses for one input.
- *
- * Markup wins in this order: a `data-field-label`, a `<label for>` pointing at the input's `id`, the first
- * label in the enclosing `.form-group`, then the first legend of the enclosing `fieldset`. The property path
- * answers last, because a player cannot read a path.
- *
- * @param {HTMLInputElement} input The input to name.
- *
- * @returns {string} The visible label, or the input's `name`.
- */
-function labelForNumericInput(input) {
-    if (input.dataset.fieldLabel) {
-        return input.dataset.fieldLabel;
-    }
-
-    if (input.id) {
-        const bound = input.ownerDocument.querySelector(`label[for="${input.id}"]`);
-
-        if (bound?.textContent?.trim()) {
-            return bound.textContent.trim();
-        }
-    }
-
-    const group = input.closest(".form-group");
-    const groupLabel = group?.querySelector("label")?.textContent?.trim();
-
-    if (groupLabel) {
-        return groupLabel;
-    }
-
-    const legend = input.closest("fieldset")?.querySelector("legend")?.textContent?.trim();
-
-    if (legend) {
-        return legend;
-    }
-
-    return input.name;
-}
-
-/**
- * Put the text the sheet last drew back into a rejected input, and tell the player what the field accepts.
- *
- * `input.defaultValue` mirrors the `value` attribute, and the template wrote that attribute. Core writes it
- * from the converted value, already rounded to the field's `step`, so the attribute carries the unit the label
- * names and the precision the field declares. This function converts nothing and rounds nothing, so a converted
- * field cannot drift from its own label here. A field whose stored value is a string, such as `BODYLEVELS`,
- * restores that string for the same reason: the markup already holds it.
- *
- * A rejection writes no document, so no render competes with this write. An accepted change does update the
- * document, and core re-renders the sheet, which replaces the part with fresh markup. The attribute therefore
- * tracks every commit the player makes. REF: `Document#_onUpdate` and `createNumberInput` in foundry.mjs.
- *
- * @param {HTMLInputElement} input The input whose change was rejected.
- * @param {{reason: "schema" | "shape" | "range", contract: {decimals: number, min: number|null, max: number|null}|null, error?: InputElementNumberSchemaError}} result
- *     The rejection from `validateNumericInput`.
- * @param {string} [label] Name shown to the player. Omit it to let `labelForNumericInput` answer.
- *
- * @returns {void}
- */
-export function rejectNumericInput(input, result, label) {
-    if (result.reason === "schema") {
-        console.error(result.error);
-        ui.notifications.error(result.error.message);
-        return;
-    }
-
-    input.value = input.defaultValue;
-
-    const name = label ?? labelForNumericInput(input);
-
-    ui.notifications.error(`${name} needs ${describeNumericSchema(result.contract)}.`);
-}
-
-/**
  * Validate one number input, then hand the parsed value to a writer.
  *
- * A rejected change hands the input back to `rejectNumericInput`, which puts the drawn text back. The document
- * is not read, because the markup already holds the text the player saw. Nothing is guessed.
+ * A rejected change writes nothing and returns the rejection, so the caller decides what the player sees.
+ * `commitNumericField` in the sheet layer reports that rejection: put the drawn text back, then say what the
+ * field accepts.
  *
  * Non-numeric inputs keep their raw value, so a sheet may route every change through this function.
  *
  * @param {HTMLInputElement} input The input that changed.
  * @param {(value: number|string) => Promise<unknown>} write Writes the parsed number, or the raw text of a
  *     non-numeric input.
- * @param {string} [label] Name shown to the player when the value is rejected. Omit it to let the markup
- *     answer.
  *
- * @returns {Promise<void>} Resolves when the write finishes, or at once when the value is rejected.
+ * @returns {Promise<{ok: true, value: number|string}
+ *     | {ok: false, reason: "schema" | "shape" | "range", contract: {decimals: number, min: number|null, max: number|null}|null, error?: InputElementNumberSchemaError}>}
+ *     The value a writer received, or the rejection that stopped the write.
  */
-export async function commitNumericInput(input, write, label) {
+export async function commitNumericInput(input, write) {
     if (!declaresNumberContract(input)) {
         await write(input.value);
-        return;
+        return { ok: true, value: input.value };
     }
 
     const result = validateNumericInput(input);
 
     if (!result.ok) {
-        rejectNumericInput(input, result, label);
-        return;
+        return result;
     }
 
     if (result.text !== input.value) {
@@ -481,4 +339,6 @@ export async function commitNumericInput(input, write, label) {
     }
 
     await write(result.value);
+
+    return { ok: true, value: result.value };
 }

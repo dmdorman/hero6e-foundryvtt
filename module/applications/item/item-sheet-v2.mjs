@@ -10,8 +10,8 @@ import { adjustmentSourcesPossibleForEdition, adjustableTargetsOnActor } from ".
 import { HeroAdderModel, HeroModifierModel } from "../../item/HeroSystem6eTypeDataModels.mjs";
 import { ItemModifierApplicationV2 } from "./item-modifier-application.mjs";
 import { HeroAppMixin, HeroDialogV2 } from "../api/hero-app-mixin.mjs";
-import { commitNumericInput } from "../../utility/numeric-input.mjs";
-import { weightFromDisplayUnits } from "../../utility/units.mjs";
+import { commitNumericField } from "../api/numeric-rejection.mjs";
+import { displayWeightInLbs } from "../../utility/units.mjs";
 
 // REF: https://foundryvtt.wiki/en/development/guides/converting-to-appv2
 // REF: https://foundryvtt.wiki/en/development/guides/applicationV2-conversion-guide
@@ -252,14 +252,6 @@ export class HeroSystemItemSheetV2 extends HeroAppMixin(HandlebarsApplicationMix
 
     /**
      * Persist one changed input.
-     *
-     * A checkbox answers with its checked state, because that is its value. Everything else runs through
-     * `commitNumericInput`: a field whose markup declares `type="number"` or `data-dtype="Number"` must parse
-     * against its own `step`, `min`, and `max` before any writer sees it, and a rejected edit puts the drawn
-     * text back and tells the player what the field accepts. The markup carries no such declaration for
-     * selects, textarea, and plain text inputs, so those reach the writer unchanged. See
-     * `module/utility/numeric-input.mjs`.
-     *
      * @param {HTMLInputElement} input The input that changed.
      * @returns {Promise<unknown>} The writer's result, or undefined when the edit was rejected.
      */
@@ -270,7 +262,7 @@ export class HeroSystemItemSheetV2 extends HeroAppMixin(HandlebarsApplicationMix
 
         const name = input.name;
 
-        return commitNumericInput(input, async (value) => this.#writeItemInput(name, value));
+        return commitNumericField(input, async (value) => this.#writeItemInput(name, value));
     }
 
     /**
@@ -298,7 +290,7 @@ export class HeroSystemItemSheetV2 extends HeroAppMixin(HandlebarsApplicationMix
         } else if (name === "system.WEIGHT") {
             // Items store pounds. The Weight cell draws and accepts the unit the player chose, so only the
             // drawn text changes unit.
-            return item.update({ "system.WEIGHT": weightFromDisplayUnits(value) });
+            return item.update({ "system.WEIGHT": displayWeightInLbs(value) });
         } else if (name === "rec") {
             // Endurance Reserve REC is the LEVELS of a nested ENDURANCERESERVEREC power
             const ENDURANCERESERVEREC = item.findModsByXmlid("ENDURANCERESERVEREC");

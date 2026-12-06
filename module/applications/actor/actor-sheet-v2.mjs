@@ -8,8 +8,8 @@ import {
     tokenEducatedGuess,
     whisperUserTargetsForActor,
 } from "../../utility/util.mjs";
-import { commitNumericInput } from "../../utility/numeric-input.mjs";
-import { cmPerInch, kgPerLb, metricUnitsEnabled } from "../../utility/units.mjs";
+import { commitNumericField } from "../api/numeric-rejection.mjs";
+import { displayHeightInInches, displayWeightInLbs } from "../../utility/units.mjs";
 import { HeroAppMixin, HeroDialogV2 } from "../api/hero-app-mixin.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
@@ -1001,24 +1001,24 @@ export class HeroSystemActorSheetV2 extends HeroAppMixin(HandlebarsApplicationMi
             // Sidebar uses "Xsystem" to avoid duplicates with the characteristics tab
             const attributeName = input.name.replace("Xsystem", "system");
             if (foundry.utils.hasProperty(this.actor, attributeName)) {
+                // HEIGHT and WEIGHT cells draw display units and store canonical ones, so only their
+                // writers convert. Every other cell writes what the markup holds.
                 if (attributeName.endsWith("HEIGHT")) {
                     input.addEventListener("change", async (e) => {
                         e.preventDefault();
                         e.stopImmediatePropagation();
-                        const heightDivisor = metricUnitsEnabled() ? cmPerInch : 1;
                         const actor = this.actor;
-                        await commitNumericInput(e.currentTarget, (value) =>
-                            actor.update({ [attributeName]: Number(value) / heightDivisor }),
+                        await commitNumericField(e.currentTarget, (value) =>
+                            actor.update({ [attributeName]: displayHeightInInches(Number(value)) }),
                         );
                     });
                 } else if (attributeName.endsWith("WEIGHT")) {
                     input.addEventListener("change", async (e) => {
                         e.preventDefault();
                         e.stopImmediatePropagation();
-                        const weightDivisor = metricUnitsEnabled() ? kgPerLb : 1;
                         const actor = this.actor;
-                        await commitNumericInput(e.currentTarget, (value) =>
-                            actor.update({ [attributeName]: Number(value) / weightDivisor }),
+                        await commitNumericField(e.currentTarget, (value) =>
+                            actor.update({ [attributeName]: displayWeightInLbs(Number(value)) }),
                         );
                     });
                 } else {
@@ -1026,7 +1026,7 @@ export class HeroSystemActorSheetV2 extends HeroAppMixin(HandlebarsApplicationMi
                         e.preventDefault();
                         e.stopImmediatePropagation();
                         const actor = this.actor;
-                        await commitNumericInput(e.currentTarget, (value) => actor.update({ [attributeName]: value }));
+                        await commitNumericField(e.currentTarget, (value) => actor.update({ [attributeName]: value }));
                     });
                 }
             } else if (attributeName.startsWith("endReserve")) {
@@ -1037,7 +1037,7 @@ export class HeroSystemActorSheetV2 extends HeroAppMixin(HandlebarsApplicationMi
                     input.addEventListener("change", async (e) => {
                         e.preventDefault();
                         e.stopImmediatePropagation();
-                        await commitNumericInput(e.currentTarget, (value) => endItem.update({ "system.value": value }));
+                        await commitNumericField(e.currentTarget, (value) => endItem.update({ "system.value": value }));
                     });
                 } else {
                     console.error(`Unhandled INPUT name="${attributeName}`);

@@ -1,5 +1,6 @@
 import { HeroAppMixin } from "../api/hero-app-mixin.mjs";
-import { declaresNumberContract, rejectNumericInput, validateNumericInput } from "../../utility/numeric-input.mjs";
+import { declaresNumberContract, validateNumericInput } from "../../utility/numeric-input.mjs";
+import { rejectNumericInput } from "../api/numeric-rejection.mjs";
 
 /**
  * Drop from a submitted payload any text the cell's own number contract refuses.

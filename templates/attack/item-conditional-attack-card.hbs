@@ -16,7 +16,7 @@
             {{#each conditionalAttacks}}
             <tr>
                 <td>
-                    <input type="checkbox" id="{{this.id}}" {{checked this.checked}} data-dtype="Boolean" />
+                    <input type="checkbox" id="{{@root/item._id}}-{{this.id}}" data-item-id="{{this.id}}" name="system.conditionalAttacks.{{this.id}}.system.checked" aria-label="{{this.system.ALIAS}}" {{checked this.checked}} data-dtype="Boolean" />
                 </td>
                 <td class="left">
                     <b>{{this.system.ALIAS}}{{#if item.system.SFX}} ({{item.system.SFX}}){{/if}}</b>: {{this.system.description}}

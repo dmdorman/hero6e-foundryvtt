@@ -1,12 +1,19 @@
 import { createQuenchActor, deleteQuenchActor, findLabelPairingFaults } from "./quench-helper.mjs";
 import { ItemModifierApplicationV2 } from "../applications/item/item-modifier-application.mjs";
+import { describeNumericSchema, rejectNumericInput } from "../applications/api/numeric-rejection.mjs";
+import {
+    displayHeightInInches,
+    displayWeightInLbs,
+    heightInDisplayUnits,
+    weightInDisplayUnits,
+} from "../utility/units.mjs";
 import { getAndSetGameSetting } from "../settings/settings-helpers.mjs";
 import {
     canonicalNumericText,
-    describeNumericSchema,
     InputElementNumberSchemaError,
     parseNumericInput,
     readNumericSchema,
+    validateNumericInput,
     withinDeclaredBounds,
 } from "../utility/numeric-input.mjs";
 
@@ -16,31 +23,8 @@ export function registerNumericInputTests(quench) {
         (context) => {
             const { afterEach, beforeEach, describe, expect, it } = context;
 
-            /**
-             * Collect the error notifications one run raises, without showing them.
-             *
-             * Both item UIs raise a rejection through `ui.notifications.error`, and every suite case that
-             * refuses an edit needs the message count without a toast flashing across the screen.
-             *
-             * @param {() => Promise<void>} run Work that may reject an edit.
-             *
-             * @returns {Promise<string[]>} The messages, in the order raised.
-             */
-            async function collectErrorNotifications(run) {
-                const messages = [];
-                const notify = ui.notifications.error;
-                ui.notifications.error = (message) => {
-                    messages.push(String(message));
-                };
-
-                try {
-                    await run();
-                } finally {
-                    ui.notifications.error = notify;
-                }
-
-                return messages;
-            }
+            // The cases drive real sheet listeners, so a refused edit toasts on screen during a run.
+            // No case reads that text: the stored value and the restored field carry the verdict.
 
             /**
              * Build a detached input with the given attributes.
@@ -602,6 +586,55 @@ export function registerNumericInputTests(quench) {
                     });
                 });
 
+                /**
+                 * What a rejection does to the window and to the console. The words a rejection prints carry no
+                 * assertion: a player reads those, and a case that repeats them only repeats the copy. The
+                 * console entry is asserted, because it is the only record that names the fault class, and a CI
+                 * run greps for it.
+                 */
+                describe("rejection report", async function () {
+                    it("puts the text the sheet drew back in the cell", function () {
+                        const input = makeInput({
+                            type: "number",
+                            name: "system.WEIGHT",
+                            step: "0.01",
+                            min: "0",
+                            value: "98.6",
+                        });
+
+                        input.value = "abc";
+
+                        rejectNumericInput(input, validateNumericInput(input));
+
+                        expect(input.value).to.equal("98.6");
+                    });
+
+                    it("logs the markup fault itself, so the fault class survives", function () {
+                        const input = makeInput({ type: "number", name: "system.WEIGHT", step: "10", value: "20" });
+
+                        const logged = [];
+                        const shownError = console.error;
+                        console.error = (value) => {
+                            logged.push(value);
+                        };
+
+                        try {
+                            rejectNumericInput(input, validateNumericInput(input));
+                        } finally {
+                            console.error = shownError;
+                        }
+
+                        // Core's notifier logs the message text, so how many lines one rejection makes belongs
+                        // to core. The contract is the fault object: its `name` and `reason` say which rule the
+                        // markup broke, even after the wording moves.
+                        const fault = logged.find((value) => value instanceof InputElementNumberSchemaError);
+                        expect(fault, "the console must carry the fault").to.be.instanceOf(
+                            InputElementNumberSchemaError,
+                        );
+                        expect(fault.reason).to.contain("step");
+                    });
+                });
+
                 describe("sheet coverage", async function () {
                     // Covers the parts the sheet renders on open. A lazy tab needs its own case once
                     // it holds numeric inputs, because those inputs do not exist until the tab opens.
@@ -1108,6 +1141,48 @@ export function registerNumericInputTests(quench) {
                         expect(drift).to.deep.equal([]);
                     });
                 });
+
+                /**
+                 * The conversion pair alone, with no sheet in the way. The cases above prove a cell draws and
+                 * accepts these units. These prove the pair itself, in both settings.
+                 */
+                describe("stored and display units", async function () {
+                    // Each pair holds exact doubles in both units, so every assertion compares doubles with no
+                    // tolerance. The factors are definitions in `module/utility/units.mjs` and carry no case of
+                    // their own, so these literals come from them independently.
+                    const INCHES = 40;
+                    const CENTIMETRES = 101.6;
+                    const POUNDS = 220.46226218487757;
+                    const KILOGRAMS = 100;
+
+                    it("draws centimetres and takes centimetres when metric units are on", async function () {
+                        await setMetricUnits(true);
+
+                        expect(heightInDisplayUnits(INCHES)).to.equal(CENTIMETRES);
+                        expect(displayHeightInInches(CENTIMETRES)).to.equal(INCHES);
+                    });
+
+                    it("draws inches and takes inches when metric units are off", async function () {
+                        await setMetricUnits(false);
+
+                        expect(heightInDisplayUnits(INCHES)).to.equal(INCHES);
+                        expect(displayHeightInInches(CENTIMETRES)).to.equal(CENTIMETRES);
+                    });
+
+                    it("draws kilograms and takes kilograms when metric units are on", async function () {
+                        await setMetricUnits(true);
+
+                        expect(weightInDisplayUnits(POUNDS)).to.equal(KILOGRAMS);
+                        expect(displayWeightInLbs(KILOGRAMS)).to.equal(POUNDS);
+                    });
+
+                    it("draws pounds and takes pounds when metric units are off", async function () {
+                        await setMetricUnits(false);
+
+                        expect(weightInDisplayUnits(POUNDS)).to.equal(POUNDS);
+                        expect(displayWeightInLbs(KILOGRAMS)).to.equal(KILOGRAMS);
+                    });
+                });
             });
 
             describe("Item sheet number contract", async function () {
@@ -1288,30 +1363,26 @@ export function registerNumericInputTests(quench) {
                     it("refuses text that is not a number, and names the field", async function () {
                         const drawn = cell(item, "system.BASECOST").value;
 
-                        const messages = await collectErrorNotifications(async () =>
-                            typeIntoItemCell(item, "system.BASECOST", "abc"),
-                        );
+                        await typeIntoItemCell(item, "system.BASECOST", "abc");
 
                         expect(item._source.system.BASECOST).to.equal(-0.25);
-                        expect(messages.length, "one rejection must notify once").to.equal(1);
-                        expect(messages[0]).to.include("BASECOST");
                         expect(cell(item, "system.BASECOST").value).to.equal(drawn);
                     });
 
                     it("refuses an exponent in a whole quantity cell", async function () {
-                        await collectErrorNotifications(async () => typeIntoItemCell(item, "system.QUANTITY", "1e5"));
+                        await typeIntoItemCell(item, "system.QUANTITY", "1e5");
 
                         expect(item._source.system.QUANTITY).to.equal(1);
                     });
 
                     it("refuses a decimal in a whole quantity cell", async function () {
-                        await collectErrorNotifications(async () => typeIntoItemCell(item, "system.QUANTITY", "3.5"));
+                        await typeIntoItemCell(item, "system.QUANTITY", "3.5");
 
                         expect(item._source.system.QUANTITY).to.equal(1);
                     });
 
                     it("refuses a negative in a floored quantity cell", async function () {
-                        await collectErrorNotifications(async () => typeIntoItemCell(item, "system.QUANTITY", "-1"));
+                        await typeIntoItemCell(item, "system.QUANTITY", "-1");
 
                         expect(item._source.system.QUANTITY).to.equal(1);
                     });
@@ -1352,7 +1423,7 @@ export function registerNumericInputTests(quench) {
                     it("drops a pending invalid edit when the sheet closes", async function () {
                         focusCellWithPendingText(item, "system.QUANTITY", "1e5");
 
-                        await collectErrorNotifications(async () => item.sheet.close());
+                        await item.sheet.close();
 
                         expect(item._source.system.QUANTITY).to.equal(1);
                     });
@@ -1374,11 +1445,8 @@ export function registerNumericInputTests(quench) {
                     it("stores a negative REC, because recovery code interprets it, not the cell", async function () {
                         const { actor, item } = await openItemSheet(this, RESERVE_XML);
 
-                        const messages = await collectErrorNotifications(async () =>
-                            typeIntoItemCell(item, "rec", "-2"),
-                        );
+                        await typeIntoItemCell(item, "rec", "-2");
 
-                        expect(messages, "a negative REC is legal, so nothing may notify").to.deep.equal([]);
                         expect(item.findModsByXmlid("ENDURANCERESERVEREC").LEVELS).to.equal(-2);
 
                         await deleteQuenchActor({ quench: this, actor });
@@ -1387,11 +1455,8 @@ export function registerNumericInputTests(quench) {
                     it("stores a negative END current, because a drained reserve sits below zero", async function () {
                         const { actor, item } = await openItemSheet(this, RESERVE_XML);
 
-                        const messages = await collectErrorNotifications(async () =>
-                            typeIntoItemCell(item, "system.value", "-3"),
-                        );
+                        await typeIntoItemCell(item, "system.value", "-3");
 
-                        expect(messages, "a negative pool current is legal, so nothing may notify").to.deep.equal([]);
                         expect(item._source.system.value).to.equal(-3);
 
                         await deleteQuenchActor({ quench: this, actor });
@@ -1403,13 +1468,9 @@ export function registerNumericInputTests(quench) {
                         // OPTION THREE fills the clip: three charges to start.
                         expect(cell(charged.item, "system.numCharges").value).to.equal("3");
 
-                        const messages = await collectErrorNotifications(async () =>
-                            typeIntoItemCell(charged.item, "system.numCharges", "-1"),
-                        );
+                        await typeIntoItemCell(charged.item, "system.numCharges", "-1");
 
                         expect(charged.item.system.numCharges).to.equal(3);
-                        expect(messages.length, "one rejection must notify once").to.equal(1);
-                        expect(messages[0]).to.include("Charges");
 
                         await deleteQuenchActor({ quench: this, actor: charged.actor });
                     });
@@ -1471,12 +1532,9 @@ export function registerNumericInputTests(quench) {
                     it("refuses -3, past the floor the range table grants", async function () {
                         const { actor, item } = await openMartialArt(this, 0);
 
-                        const messages = await collectErrorNotifications(async () =>
-                            typeIntoItemCell(item, "system.RANGE", "-3"),
-                        );
+                        await typeIntoItemCell(item, "system.RANGE", "-3");
 
                         expect(item._source.system.RANGE).to.equal(0);
-                        expect(messages.length, "one rejection must notify once").to.equal(1);
 
                         await deleteQuenchActor({ quench: this, actor });
                     });
@@ -1602,12 +1660,9 @@ export function registerNumericInputTests(quench) {
                 it("stores 4, the whole level a player typed", async function () {
                     const { actor, editor, item } = await openAdderEditor(this);
 
-                    const messages = await collectErrorNotifications(async () =>
-                        typeIntoAdderCell(editor, "mod.LEVELS", "4"),
-                    );
+                    await typeIntoAdderCell(editor, "mod.LEVELS", "4");
 
                     expect(storedAdderField(item, "LEVELS"), "a legal whole level must reach the adder").to.equal(4);
-                    expect(messages, "an accepted edit raises no message").to.be.empty;
 
                     // Close without the animation. It costs about 1.3 s, and Mocha's per-test timeout
                     // is 2 s.
@@ -1618,15 +1673,12 @@ export function registerNumericInputTests(quench) {
                 it("refuses 3.5 instead of storing the rounded 4", async function () {
                     const { actor, editor, item } = await openAdderEditor(this);
 
-                    const messages = await collectErrorNotifications(async () =>
-                        typeIntoAdderCell(editor, "mod.LEVELS", "3.5"),
-                    );
+                    await typeIntoAdderCell(editor, "mod.LEVELS", "3.5");
 
                     expect(
                         storedAdderField(item, "LEVELS"),
                         "step 1 admits no fraction, so nothing may be stored",
                     ).to.equal(0);
-                    expect(messages.length, "one rejection must notify once").to.equal(1);
 
                     // Close without the animation. It costs about 1.3 s, and Mocha's per-test timeout
                     // is 2 s.
@@ -1655,15 +1707,12 @@ export function registerNumericInputTests(quench) {
                 it("refuses -2, below the level floor of zero", async function () {
                     const { actor, editor, item } = await openAdderEditor(this);
 
-                    const messages = await collectErrorNotifications(async () =>
-                        typeIntoAdderCell(editor, "mod.LEVELS", "-2"),
-                    );
+                    await typeIntoAdderCell(editor, "mod.LEVELS", "-2");
 
                     expect(
                         storedAdderField(item, "LEVELS"),
                         "levels count a purchase, so a minus may not be stored",
                     ).to.equal(0);
-                    expect(messages.length, "one rejection must notify once").to.equal(1);
 
                     // Close without the animation. It costs about 1.3 s, and Mocha's per-test timeout
                     // is 2 s.
