@@ -2,7 +2,7 @@ import { HeroRoller } from "../heroRoller/dice.mjs";
 import { HEROSYS } from "../herosystem6e.mjs";
 import { overrideCanAct } from "../settings/settings-helpers.mjs";
 import { userInteractiveVerifyOptionallyPromptThenSpendResources } from "./item-resources.mjs";
-import { HeroDialogV2 } from "../applications/api/hero-app-mixin.mjs";
+import { HeroDialogV2, newRenderRootId } from "../applications/api/hero-app-mixin.mjs";
 
 const { renderTemplate } = foundry.applications.handlebars;
 const { FormDataExtended } = foundry.applications.ux;
@@ -107,7 +107,9 @@ async function _renderSkillForm(item, actor, stateData) {
 
     const powers = actor.system.is5e ? CONFIG.HERO.powers5e : CONFIG.HERO.powers6e;
 
+    // DialogV2 content renders before an application instance exists, so the caller supplies the window key.
     const templateData = {
+        rootId: newRenderRootId(),
         actor: actor.system,
         tokenId: token?.uuid || null,
         item: item,

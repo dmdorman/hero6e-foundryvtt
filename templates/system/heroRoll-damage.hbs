@@ -1,7 +1,7 @@
 <form>
     <div class="form-group">
-        <label>DICE</label>
-        <input type="text" name="dice" value="{{dice}}" />
+        <label for="{{rootId}}-dice">DICE</label>
+        <input id="{{rootId}}-dice" type="text" name="dice" value="{{dice}}" />
     </div>
 
     <div class="form-group">
@@ -20,8 +20,8 @@
 
     {{#if hitLoc}}
         <div class="form-group">
-          <label>Placed Shot</label>
-          <select name="aim" style="max-width:234px">
+          <label for="{{rootId}}-aim">Placed Shot</label>
+          <select id="{{rootId}}-aim" name="aim" style="max-width:234px">
             {{selectOptions hitLoc selected=aim valueAttr="key" labelAttr="label" disabled="disabled"}}
           </select>
         </div>

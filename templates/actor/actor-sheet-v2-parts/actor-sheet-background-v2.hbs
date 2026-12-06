@@ -5,98 +5,114 @@
 >
 
     <div class="form-group">
-        <label for="system.CHARACTER.BASIC_CONFIGURATION.EXPERIENCE"><b>EXPERIENCE</b></label>
-        <input name="system.CHARACTER.BASIC_CONFIGURATION.EXPERIENCE" value="{{actor.system.CHARACTER.BASIC_CONFIGURATION.EXPERIENCE}}" type="number"
-            min="0" step="1">
+        <label for="{{rootId}}-system.CHARACTER.BASIC_CONFIGURATION.EXPERIENCE"><b>EXPERIENCE</b></label>
+        <input id="{{rootId}}-system.CHARACTER.BASIC_CONFIGURATION.EXPERIENCE"
+            name="system.CHARACTER.BASIC_CONFIGURATION.EXPERIENCE" value="{{actor.system.CHARACTER.BASIC_CONFIGURATION.EXPERIENCE}}" type="number"
+            step="1" min="0">
     </div>
 
     <div class="form-group">
-        <label for="system.CHARACTER.CHARACTER_INFO.HEIGHT"><b>HEIGHT ({{#if metricUnits}}cm{{else}}inches{{/if}})</b></label>
+        <label for="{{rootId}}-system.CHARACTER.CHARACTER_INFO.HEIGHT"><b>HEIGHT ({{#if metricUnits}}cm{{else}}inches{{/if}})</b></label>
         {{!-- Stored inches. The declared step rounds the drawn value; storage keeps full precision. --}}
         {{numberInput (heightInDisplayUnits actor.system.CHARACTER.CHARACTER_INFO.HEIGHT)
-            name="system.CHARACTER.CHARACTER_INFO.HEIGHT" step=0.01 min=0}}
+            name="system.CHARACTER.CHARACTER_INFO.HEIGHT" id=(concat rootId "-system.CHARACTER.CHARACTER_INFO.HEIGHT")
+            step=0.01 min=0}}
     </div>
 
     <div class="form-group">
-        <label for="system.CHARACTER.CHARACTER_INFO.WEIGHT"><b>WEIGHT ({{#if metricUnits}}kg{{else}}lbs{{/if}})</b></label>
+        <label for="{{rootId}}-system.CHARACTER.CHARACTER_INFO.WEIGHT"><b>WEIGHT ({{#if metricUnits}}kg{{else}}lbs{{/if}})</b></label>
         {{!-- Stored pounds. The declared step rounds the drawn value; storage keeps full precision. --}}
         {{numberInput (weightInDisplayUnits actor.system.CHARACTER.CHARACTER_INFO.WEIGHT)
-            name="system.CHARACTER.CHARACTER_INFO.WEIGHT" step=0.01 min=0}}
+            name="system.CHARACTER.CHARACTER_INFO.WEIGHT" id=(concat rootId "-system.CHARACTER.CHARACTER_INFO.WEIGHT")
+            step=0.01 min=0}}
     </div>
 
     <div class="form-group">
-        <label for="system.CHARACTER.CHARACTER_INFO.EYE_COLOR"><b>EYE COLOR</b></label>
-        <input name="system.CHARACTER.CHARACTER_INFO.EYE_COLOR" value="{{actor.system.CHARACTER.CHARACTER_INFO.EYE_COLOR}}" type="text">
+        <label for="{{rootId}}-system.CHARACTER.CHARACTER_INFO.EYE_COLOR"><b>EYE COLOR</b></label>
+        <input id="{{rootId}}-system.CHARACTER.CHARACTER_INFO.EYE_COLOR"
+            name="system.CHARACTER.CHARACTER_INFO.EYE_COLOR" value="{{actor.system.CHARACTER.CHARACTER_INFO.EYE_COLOR}}" type="text">
     </div>
 
     <div class="form-group">
-        <label for="system.CHARACTER.CHARACTER_INFO.HAIR_COLOR"><b>HAIR COLOR</b></label>
-        <input name="system.CHARACTER.CHARACTER_INFO.HAIR_COLOR" value="{{actor.system.CHARACTER.CHARACTER_INFO.HAIR_COLOR}}" type="text">
+        <label for="{{rootId}}-system.CHARACTER.CHARACTER_INFO.HAIR_COLOR"><b>HAIR COLOR</b></label>
+        <input id="{{rootId}}-system.CHARACTER.CHARACTER_INFO.HAIR_COLOR"
+            name="system.CHARACTER.CHARACTER_INFO.HAIR_COLOR" value="{{actor.system.CHARACTER.CHARACTER_INFO.HAIR_COLOR}}" type="text">
     </div>
 
     <div class="form-group">
-        <label for="system.CHARACTER.CHARACTER_INFO.ALTERNATE_IDENTITIES"><b>ALTERNATE IDENTITIES</b></label>
-        <input name="system.CHARACTER.CHARACTER_INFO.ALTERNATE_IDENTITIES" value="{{actor.system.CHARACTER.CHARACTER_INFO.ALTERNATE_IDENTITIES}}" type="text">
+        <label for="{{rootId}}-system.CHARACTER.CHARACTER_INFO.ALTERNATE_IDENTITIES"><b>ALTERNATE IDENTITIES</b></label>
+        <input id="{{rootId}}-system.CHARACTER.CHARACTER_INFO.ALTERNATE_IDENTITIES"
+            name="system.CHARACTER.CHARACTER_INFO.ALTERNATE_IDENTITIES" value="{{actor.system.CHARACTER.CHARACTER_INFO.ALTERNATE_IDENTITIES}}" type="text">
     </div>
 
     <div class="form-group">
-        <label for="system.CHARACTER.CHARACTER_INFO.CAMPAIGN_NAME"><b>CAMPAIGN NAME</b></label>
-        <input name="system.CHARACTER.CHARACTER_INFO.CAMPAIGN_NAME" value="{{actor.system.CHARACTER.CHARACTER_INFO.CAMPAIGN_NAME}}" type="text">
+        <label for="{{rootId}}-system.CHARACTER.CHARACTER_INFO.CAMPAIGN_NAME"><b>CAMPAIGN NAME</b></label>
+        <input id="{{rootId}}-system.CHARACTER.CHARACTER_INFO.CAMPAIGN_NAME"
+            name="system.CHARACTER.CHARACTER_INFO.CAMPAIGN_NAME" value="{{actor.system.CHARACTER.CHARACTER_INFO.CAMPAIGN_NAME}}" type="text">
     </div>
 
     <div class="form-group">
-        <label for="system.CHARACTER.CHARACTER_INFO.GENRE"><b>GENRE</b></label>
-        <input name="system.CHARACTER.CHARACTER_INFO.GENRE" value="{{actor.system.CHARACTER.CHARACTER_INFO.GENRE}}" type="text">
+        <label for="{{rootId}}-system.CHARACTER.CHARACTER_INFO.GENRE"><b>GENRE</b></label>
+        <input id="{{rootId}}-system.CHARACTER.CHARACTER_INFO.GENRE"
+            name="system.CHARACTER.CHARACTER_INFO.GENRE" value="{{actor.system.CHARACTER.CHARACTER_INFO.GENRE}}" type="text">
     </div>
 
     <div class="form-group">
-        <label for="system.CHARACTER.CHARACTER_INFO.PLAYER_NAME"><b>PLAYER NAME</b></label>
-        <input name="system.CHARACTER.CHARACTER_INFO.PLAYER_NAME" value="{{actor.system.CHARACTER.CHARACTER_INFO.PLAYER_NAME}}" type="text">
+        <label for="{{rootId}}-system.CHARACTER.CHARACTER_INFO.PLAYER_NAME"><b>PLAYER NAME</b></label>
+        <input id="{{rootId}}-system.CHARACTER.CHARACTER_INFO.PLAYER_NAME"
+            name="system.CHARACTER.CHARACTER_INFO.PLAYER_NAME" value="{{actor.system.CHARACTER.CHARACTER_INFO.PLAYER_NAME}}" type="text">
     </div>
 
     <div class="form-group">
-        <label for="system.CHARACTER.CHARACTER_INFO.GM"><b>GM</b></label>
-        <input name="system.CHARACTER.CHARACTER_INFO.GM" value="{{actor.system.CHARACTER.CHARACTER_INFO.GM}}" type="text">
+        <label for="{{rootId}}-system.CHARACTER.CHARACTER_INFO.GM"><b>GM</b></label>
+        <input id="{{rootId}}-system.CHARACTER.CHARACTER_INFO.GM"
+            name="system.CHARACTER.CHARACTER_INFO.GM" value="{{actor.system.CHARACTER.CHARACTER_INFO.GM}}" type="text">
     </div>
 
     <div class="form-group">
-        <label for="system.CHARACTER.CHARACTER_INFO.BACKGROUND"><b>BACKGROUND</b></label>
-        <textarea name="system.CHARACTER.CHARACTER_INFO.BACKGROUND" 
+        <label for="{{rootId}}-system.CHARACTER.CHARACTER_INFO.BACKGROUND"><b>BACKGROUND</b></label>
+        <textarea id="{{rootId}}-system.CHARACTER.CHARACTER_INFO.BACKGROUND"
+            name="system.CHARACTER.CHARACTER_INFO.BACKGROUND" 
             rows="10"
         >{{actor.system.CHARACTER.CHARACTER_INFO.BACKGROUND}}</textarea>
     </div>
 
     <div class="form-group">
-        <label for="system.CHARACTER.CHARACTER_INFO.PERSONALITY"><b>PERSONALITY</b></label>
-        <textarea name="system.CHARACTER.CHARACTER_INFO.PERSONALITY" 
+        <label for="{{rootId}}-system.CHARACTER.CHARACTER_INFO.PERSONALITY"><b>PERSONALITY</b></label>
+        <textarea id="{{rootId}}-system.CHARACTER.CHARACTER_INFO.PERSONALITY"
+            name="system.CHARACTER.CHARACTER_INFO.PERSONALITY" 
             rows="10"
         >{{actor.system.CHARACTER.CHARACTER_INFO.PERSONALITY}}</textarea>
     </div>
 
     <div class="form-group">
-        <label for="system.CHARACTER.CHARACTER_INFO.QUOTE"><b>QUOTE</b></label>
-        <textarea name="system.CHARACTER.CHARACTER_INFO.QUOTE" 
+        <label for="{{rootId}}-system.CHARACTER.CHARACTER_INFO.QUOTE"><b>QUOTE</b></label>
+        <textarea id="{{rootId}}-system.CHARACTER.CHARACTER_INFO.QUOTE"
+            name="system.CHARACTER.CHARACTER_INFO.QUOTE" 
             rows="10"
         >{{actor.system.CHARACTER.CHARACTER_INFO.QUOTE}}</textarea>
     </div>
 
     <div class="form-group">
-        <label for="system.CHARACTER.CHARACTER_INFO.TACTICS"><b>TACTICS</b></label>
-        <textarea name="system.CHARACTER.CHARACTER_INFO.TACTICS" 
+        <label for="{{rootId}}-system.CHARACTER.CHARACTER_INFO.TACTICS"><b>TACTICS</b></label>
+        <textarea id="{{rootId}}-system.CHARACTER.CHARACTER_INFO.TACTICS"
+            name="system.CHARACTER.CHARACTER_INFO.TACTICS" 
             rows="10"
         >{{actor.system.CHARACTER.CHARACTER_INFO.TACTICS}}</textarea>
     </div>
 
     <div class="form-group">
-        <label for="system.CHARACTER.CHARACTER_INFO.CAMPAIGN_USE"><b>CAMPAIGN_USE</b></label>
-        <textarea name="system.CHARACTER.CHARACTER_INFO.CAMPAIGN_USE" 
+        <label for="{{rootId}}-system.CHARACTER.CHARACTER_INFO.CAMPAIGN_USE"><b>CAMPAIGN_USE</b></label>
+        <textarea id="{{rootId}}-system.CHARACTER.CHARACTER_INFO.CAMPAIGN_USE"
+            name="system.CHARACTER.CHARACTER_INFO.CAMPAIGN_USE" 
             rows="10"
         >{{actor.system.CHARACTER.CHARACTER_INFO.CAMPAIGN_USE}}</textarea>
     </div>
 
     <div class="form-group">
-        <label for="system.CHARACTER.CHARACTER_INFO.APPEARANCE"><b>APPEARANCE</b></label>
-        <textarea name="system.CHARACTER.CHARACTER_INFO.APPEARANCE" 
+        <label for="{{rootId}}-system.CHARACTER.CHARACTER_INFO.APPEARANCE"><b>APPEARANCE</b></label>
+        <textarea id="{{rootId}}-system.CHARACTER.CHARACTER_INFO.APPEARANCE"
+            name="system.CHARACTER.CHARACTER_INFO.APPEARANCE" 
             rows="10"
         >{{actor.system.CHARACTER.CHARACTER_INFO.APPEARANCE}}</textarea>
     </div>

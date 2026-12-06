@@ -88,11 +88,7 @@ export function ownedMovementKeys(actor) {
 
     const movementKeys = Object.keys(characteristics).filter((key) => movementPowerTable(actor)[key]);
 
-    return movementKeys.filter((key) => {
-        const value = parseInt(actor.getMovementCharacteristic(key)?.value) || 0;
-
-        return value > 0;
-    });
+    return movementKeys.filter((key) => (actor.getMovementCharacteristic(key)?.value ?? 0) > 0);
 }
 
 /**

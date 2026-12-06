@@ -1,18 +1,18 @@
 <div class="hero presence-attack-card">
     <div class="form-group ">
-        <label>Roll Modifier</label>
-        <input type="number" name="mod" value="0"/>
+        <label for="{{rootId}}-mod">Roll Modifier</label>
+        <input id="{{rootId}}-mod" type="number" name="mod" value="0"/>
     </div>
 
     {{#if preAttackMods.length}}
-        <div class="form-group">
-            <label>Attack Modifiers</label>
+        <div class="form-group" role="group" aria-labelledby="{{rootId}}-preAttackModsCaption">
+            <label id="{{rootId}}-preAttackModsCaption">Attack Modifiers</label>
             <table>
                 {{#each preAttackMods}}
                     {{#if this.system.active}}
                         <tr>
                             <td style="width:1%">
-                                <input class="item-toggle" id="{{this.id}}" type="checkbox" {{checked
+                                <input class="item-toggle" id="{{@root/rootId}}-{{this.id}}" data-item-id="{{this.id}}" type="checkbox" aria-label="{{this.system.description}}" {{checked
                                 this.system.checked}} data-dtype="Boolean"/>
                             </td>
                             <td style="text-align:left">

@@ -29,6 +29,15 @@ export function heroDialogOptions(source, options = {}) {
 }
 
 /**
+ * New key for one rendered window's markup ids.
+ *
+ * @returns {string} A key no other rendered window holds.
+ */
+export function newRenderRootId() {
+    return foundry.utils.randomID();
+}
+
+/**
  * Add the system root class and dialog option helpers.
  * @template {typeof foundry.applications.api.ApplicationV2} T
  * @param {T} Base
@@ -37,6 +46,18 @@ export function heroDialogOptions(source, options = {}) {
 export const HeroAppMixin = (Base) =>
     class extends Base {
         static DEFAULT_OPTIONS = { classes: [HERO_ROOT_CLASS] };
+
+        #rootId = newRenderRootId();
+
+        get rootId() {
+            return this.#rootId;
+        }
+
+        async _prepareContext(options) {
+            const context = await super._prepareContext(options);
+            context.rootId ??= this.rootId;
+            return context;
+        }
 
         dialogOptions(options = {}) {
             return heroDialogOptions(this, options);

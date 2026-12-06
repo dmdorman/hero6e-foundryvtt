@@ -4,8 +4,8 @@
   data-tab='other'
 >
       <div class="form-group">
-        <label>Initiative Characteristic</label>
-        <select name="system.initiativeCharacteristic" data-dtype="text">
+        <label for="{{rootId}}-system.initiativeCharacteristic">Initiative Characteristic</label>
+        <select id="{{rootId}}-system.initiativeCharacteristic" name="system.initiativeCharacteristic" data-dtype="text">
             <option value="dex">DEX</option>
             <option value="ego" {{#if (eq actor.system.initiativeCharacteristic 'ego' )}}selected{{/if}}>EGO
             </option>
@@ -13,7 +13,8 @@
     </div>
 
     <div class="form-group" title="Used to determine when powers with Only In Heroic Identity (OIHID) work.">
-        <label>Heroic Identity</label>
-        <input type="checkbox" name="system.heroicIdentity" data-action="actorToggle" {{checked actor.system.heroicIdentity}}/>
+        <label for="{{rootId}}-system.heroicIdentity">Heroic Identity</label>
+        <input id="{{rootId}}-system.heroicIdentity" type="checkbox" name="system.heroicIdentity"
+            data-action="actorToggle" {{checked actor.system.heroicIdentity}}/>
     </div>
 </section>

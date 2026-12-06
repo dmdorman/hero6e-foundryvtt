@@ -4,10 +4,11 @@
         <div class="item-column item-value"
             {{#if this.valueTooltip}}data-tooltip="{{{this.valueTooltip}}}"{{/if}}
         >
-            <input name="system.characteristics.{{this.key}}.value" type="number"
-                value="{{this.value}}" data-dtype="Number" step="1"
+            <input name="system.characteristics.{{this.key}}.value" type="number" aria-label="{{this.KEY}} value"
+                value="{{this.value}}" data-dtype="Number"
                 class="{{this.valueCssClass}}"
                 {{#if this.valueTitle}}disabled{{/if}}
+                step="1"
             >
         </div>
 
@@ -15,7 +16,7 @@
         <div class="item-column item-max {{#if this.maxTitle}}characteristic-locked{{/if}}"
             data-tooltip="{{{this.maxTitle}}}"
         >
-            <input type="number"
+            <input type="number" aria-label="{{this.KEY}} maximum"
                 class="{{this.maxCssClass}}"
                 value="{{this.max}}" data-dtype="Number" step="1" disabled
             >
@@ -29,7 +30,7 @@
 
         <div class="item-column item-levels">
             {{#unless (eq characteristic.base null)}}
-                <input name="system.{{this.KEY}}.LEVELS" type="number"
+                <input name="system.{{this.KEY}}.LEVELS" type="number" aria-label="{{this.KEY}} levels"
                 value="{{this.levels}}" data-dtype="Number" step="1"
                 {{#if this.levelsLocked}}disabled{{/if}}
                 >

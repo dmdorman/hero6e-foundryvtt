@@ -6,8 +6,8 @@
     <h2>Maximum before cost doubles</h2>
     {{#each fields}}
         <div class="form-group">
-            <label>{{this.label}}</label>
-            <input type="text" name="x" readonly/>
+            <label for="{{@root/rootId}}-{{@root/tab.id}}-{{@index}}">{{this.label}}</label>
+            <input id="{{@root/rootId}}-{{@root/tab.id}}-{{@index}}" type="text" readonly/>
         </div>
     {{/each}}
 </section>

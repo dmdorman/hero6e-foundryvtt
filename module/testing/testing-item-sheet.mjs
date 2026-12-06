@@ -1,6 +1,7 @@
 import { HeroSystem6eItem } from "../item/item.mjs";
 import { HeroSystem6eItemPower } from "../item/HeroSystem6eTypeDataModels.mjs";
-import { createQuenchActor, deleteQuenchActor, waitUntil } from "./quench-helper.mjs";
+import { createQuenchActor, deleteQuenchActor, findLabelPairingFaults, waitUntil } from "./quench-helper.mjs";
+import { getAndSetGameSetting } from "../settings/settings-helpers.mjs";
 
 /**
  * Item sheet tests: the cells the sheet renders, which of them a player may edit, and whether an edit
@@ -11,7 +12,8 @@ import { createQuenchActor, deleteQuenchActor, waitUntil } from "./quench-helper
  *
  * Fixtures are Hero Designer markup, copied verbatim below, never assembled attributes. A hand-built
  * element tests the importer against attributes no export produces, and it hides which attribute
- * carries the rule under test. Provenance names the export each element came from.
+ * carries the rule under test. Provenance names the export each element came from. Equipment breaks that
+ * rule: no export here carries an EQUIPMENT element with a WEIGHT attribute.
  *
  * Each case drives the real sheet rather than a rendered template string. The sheet owns three things a
  * string cannot show: the context it hands its partials, the delegated change listener that persists
@@ -164,6 +166,32 @@ function findCell(sheet, name, item) {
 }
 
 /**
+ * Find the label of one cell of a rendered sheet.
+ *
+ * The browser resolves `for` by element `id`, in any window, so an id carries the sheet's own id in front
+ * of the field path. Reading the id off the cell catches a label that points at another window, or at
+ * nothing.
+ *
+ * @param {object} sheet Rendered item sheet.
+ * @param {string} name `name` attribute the cell carries.
+ * @param {HeroSystem6eItem} item Item the sheet belongs to, for the error text.
+ * @returns {HTMLLabelElement} The label.
+ * @throws {Error} When no label points at that cell.
+ */
+function findCellLabel(sheet, name, item) {
+    const { id } = findCell(sheet, name, item);
+    const label = id ? sheet.element.querySelector(`label[for="${CSS.escape(id)}"]`) : null;
+
+    if (!label) {
+        throw new Error(
+            `No label for cell "${name}" (id "${id}") rendered for ${item.name} (${item.type}/${item.system.XMLID})`,
+        );
+    }
+
+    return label;
+}
+
+/**
  * Type into cells in order, wait for each write to land, then report what one further cell drew.
  *
  * An edited cell answers whether its write happened. The read cell answers whether the document kept a
@@ -222,7 +250,7 @@ export function registerItemSheetTests(quench) {
     quench.registerBatch(
         `${game.system.id}.item.sheet`,
         (context) => {
-            const { afterEach, describe, expect, it } = context;
+            const { afterEach, beforeEach, describe, expect, it } = context;
 
             describe("Item sheet", function () {
                 /** Actor holding this case's fixture item. */
@@ -493,6 +521,384 @@ export function registerItemSheetTests(quench) {
                         // stay out of the addition.
                         expect(edits[1].derived, "2 rPD totals 2, not 6 with the 4 m of length added in").to.equal(2);
                         expect(drawn.value, "the LEVELS cell drew something other than the rPD total").to.equal("2");
+                    });
+                });
+
+                /**
+                 * The Weight cell of an equipment sheet.
+                 *
+                 * Items store pounds. The cell draws the unit `metricUnits` picks, and its writer converts
+                 * back. Both halves must agree. A draw that converts with a writer that does not turns a typed
+                 * 100 kg into 100 lb. Encumbrance then sums the wrong figure.
+                 *
+                 * Expectations stay literal, for the reason stated in "Unit display" of
+                 * `testing-utility-numeric-input.mjs`.
+                 */
+                describe("Weight cell units", function () {
+                    /** Stored pounds. 123.456 lb is 55.998699630720004 kg, so neither unit draws clean. */
+                    const STORED_WEIGHT_LBS = 123.456;
+
+                    /** 100 kg in pounds: 100 / kgPerLb. */
+                    const HUNDRED_KG_IN_POUNDS = 220.46226218487757;
+
+                    const UNIT_CASES = [
+                        { metric: false, label: "Weight (lbs)", drawn: "123.46", typedToPounds: 100 },
+                        { metric: true, label: "Mass (kg)", drawn: "56", typedToPounds: HUNDRED_KG_IN_POUNDS },
+                    ];
+
+                    /**
+                     * Create the equipment item.
+                     *
+                     * `_preCreate` rejects an item with no XMLID. AID names a real power entry, so no render
+                     * logs `Unable to find 6e power entry`.
+                     *
+                     * @param {HeroSystem6eActor} owner Actor that owns the item.
+                     * @returns {Promise<HeroSystem6eItem>} The created item.
+                     * @throws {Error} When Foundry creates no item.
+                     */
+                    async function createEquipment(owner) {
+                        const [item] = await owner.createEmbeddedDocuments("Item", [
+                            {
+                                name: "Weight units",
+                                type: "equipment",
+                                system: { XMLID: "AID", WEIGHT: STORED_WEIGHT_LBS },
+                            },
+                        ]);
+
+                        if (!item) {
+                            throw new Error("Fixture created no equipment item");
+                        }
+
+                        return item;
+                    }
+
+                    /**
+                     * Create the fixture item and render its sheet in the units one case asks for.
+                     *
+                     * @param {HeroSystem6eActor} owner Actor that owns the item.
+                     * @param {boolean} metric True draws kilograms.
+                     * @returns {Promise<HeroSystem6eItem>} The item whose sheet renders.
+                     */
+                    async function openWeightCell(owner, metric) {
+                        await getAndSetGameSetting("metricUnits", metric);
+
+                        const item = await createEquipment(owner);
+                        await item.sheet.render({ force: true });
+
+                        return item;
+                    }
+
+                    /**
+                     * Find the Weight cell of a rendered sheet.
+                     *
+                     * @param {HeroSystem6eItem} item Item whose sheet renders.
+                     * @returns {HTMLInputElement} The cell.
+                     * @throws {Error} When the sheet renders no Weight cell.
+                     */
+                    function findWeightCell(item) {
+                        const input = item.sheet.element.querySelector('input[name="system.WEIGHT"]');
+
+                        if (!input) {
+                            throw new Error(`No Weight cell rendered for ${item.name}`);
+                        }
+
+                        return input;
+                    }
+
+                    /**
+                     * Read the Weight cell of a rendered sheet.
+                     *
+                     * @param {HeroSystem6eItem} item Item whose sheet renders.
+                     * @returns {{text: string, label: string}} The text the cell holds and the label above it.
+                     */
+                    function readWeightCell(item) {
+                        return {
+                            text: findWeightCell(item).value,
+                            label: findCellLabel(item.sheet, "system.WEIGHT", item).textContent.trim(),
+                        };
+                    }
+
+                    /**
+                     * Type into the Weight cell of a rendered sheet.
+                     *
+                     * The cell's change handler runs to completion inside the dispatch, including its reject
+                     * path, so a caller needs no wait to see a rejection.
+                     *
+                     * @param {HeroSystem6eItem} item Item whose sheet renders.
+                     * @param {string} text Text to type.
+                     * @returns {void}
+                     */
+                    function typeIntoWeightCell(item, text) {
+                        const input = findWeightCell(item);
+
+                        input.value = text;
+                        input.dispatchEvent(new Event("change", { bubbles: true }));
+                    }
+
+                    /** Equipment item this case edited, so the teardown can close its sheet. */
+                    let item = null;
+
+                    /** The client's `metricUnits` value before the case ran. */
+                    let originalMetricUnits;
+
+                    beforeEach(async function () {
+                        // Hold the client's value and start every case from imperial.
+                        originalMetricUnits = await getAndSetGameSetting("metricUnits", false);
+                        actor = await createFixtureActor(this, false);
+                    });
+
+                    afterEach(async function () {
+                        await item?.sheet.close();
+                        item = null;
+                        await getAndSetGameSetting("metricUnits", originalMetricUnits);
+                    });
+
+                    for (const unitCase of UNIT_CASES) {
+                        const mode = unitCase.metric ? "metric" : "imperial";
+
+                        it(`draws ${unitCase.drawn} for ${STORED_WEIGHT_LBS} stored pounds in ${mode} units`, async function () {
+                            item = await openWeightCell(actor, unitCase.metric);
+
+                            expect(readWeightCell(item).text, "the cell drew the wrong number").to.equal(
+                                unitCase.drawn,
+                            );
+                        });
+
+                        it(`names ${unitCase.label} on the cell in ${mode} units`, async function () {
+                            item = await openWeightCell(actor, unitCase.metric);
+
+                            expect(
+                                readWeightCell(item).label,
+                                "the Weight label named no unit, or the wrong one",
+                            ).to.equal(unitCase.label);
+                        });
+
+                        it(`stores ${unitCase.typedToPounds} pounds for a typed 100 in ${mode} units`, async function () {
+                            item = await openWeightCell(actor, unitCase.metric);
+
+                            typeIntoWeightCell(item, "100");
+                            const landed = await waitUntil(
+                                () => item._source.system.WEIGHT === unitCase.typedToPounds,
+                                WRITE_SETTLE_MS,
+                            );
+
+                            expect(
+                                landed,
+                                `a typed 100 left ${item._source.system.WEIGHT} pounds, not ${unitCase.typedToPounds}`,
+                            ).to.equal(true);
+                        });
+                    }
+
+                    it("restores kilograms and issues no write when a rejected edit lands in the cell", async function () {
+                        item = await openWeightCell(actor, true);
+                        await item.update({ "system.WEIGHT": HUNDRED_KG_IN_POUNDS });
+                        await item.sheet.render({ force: true });
+
+                        // Count writes instead of waiting for one that must never arrive. A rejection lands
+                        // inside the dispatched change event, so the count is final when the dispatch returns.
+                        const writes = [];
+                        const update = item.update.bind(item);
+                        item.update = (data, options) => {
+                            writes.push(data);
+                            return update(data, options);
+                        };
+
+                        try {
+                            typeIntoWeightCell(item, "abc");
+                        } finally {
+                            delete item.update;
+                        }
+
+                        expect(writes, "a rejected edit reached item.update").to.deep.equal([]);
+                        expect(
+                            readWeightCell(item).text,
+                            "the cell restored pounds into a cell labelled kilograms",
+                        ).to.equal("100");
+                    });
+                });
+
+                /**
+                 * The Price cell of an equipment sheet.
+                 *
+                 * Price takes no conversion where Weight takes one: the item stores one number, and the campaign
+                 * names one currency. The cell still has to say which currency it takes. `getMonetaryUnits`
+                 * answers that name, and `unitPriceDisplay` and `totalPriceDisplay` already prefix it to the
+                 * money a player reads on an actor sheet, where the drawn text carries the symbol. The Price
+                 * cell holds a bare number, so only its label can name the currency.
+                 *
+                 * Two cases read that label. One draws the currency this system ships, and one swaps the helper
+                 * for a currency no campaign trades in. A label written as `Price ($)` in markup passes the
+                 * first and fails the second, because it answers no helper.
+                 */
+                describe("Price cell currency", function () {
+                    /** Stored price. Two decimals, the most the cell's `step="0.01"` admits. */
+                    const STORED_PRICE = 12.34;
+
+                    /** A currency marker nothing else draws, so only a stubbed helper can put it on screen. */
+                    const STUB_CURRENCY = "¤";
+
+                    /**
+                     * Create an equipment item holding one price, and render its sheet.
+                     *
+                     * `createEmbeddedDocuments` rather than an import: no Hero Designer export in this file
+                     * carries an EQUIPMENT element with a PRICE attribute, the gap noted at the top of the file.
+                     * AID names a real power entry, so no render logs `Unable to find 6e power entry`.
+                     *
+                     * @param {HeroSystem6eActor} owner Actor that owns the item.
+                     * @returns {Promise<HeroSystem6eItem>} The item whose sheet renders.
+                     * @throws {Error} When Foundry creates no equipment item.
+                     */
+                    async function openPriceCell(owner) {
+                        const [item] = await owner.createEmbeddedDocuments("Item", [
+                            {
+                                name: "Price currency",
+                                type: "equipment",
+                                system: { XMLID: "AID", PRICE: STORED_PRICE },
+                            },
+                        ]);
+
+                        if (!item) {
+                            throw new Error("Fixture created no equipment item");
+                        }
+
+                        await item.sheet.render({ force: true });
+
+                        return item;
+                    }
+
+                    /**
+                     * Read the text the Price cell's label draws, unit included.
+                     *
+                     * @param {HeroSystem6eItem} ownedItem Item whose sheet renders.
+                     * @returns {string} The label text.
+                     */
+                    function readPriceLabel(ownedItem) {
+                        return findCellLabel(ownedItem.sheet, "system.PRICE", ownedItem).textContent.trim();
+                    }
+
+                    /** Equipment item this case rendered, so the teardown can close its sheet. */
+                    let item = null;
+
+                    beforeEach(async function () {
+                        actor = await createFixtureActor(this, false);
+                    });
+
+                    afterEach(async function () {
+                        await item?.sheet.close();
+                        item = null;
+                    });
+
+                    it("names the shipped currency on the Price cell", async function () {
+                        item = await openPriceCell(actor);
+
+                        expect(
+                            readPriceLabel(item),
+                            "the Price cell named no currency, or named one other than the shipped one",
+                        ).to.equal("Price ($)");
+                    });
+
+                    it(`names ${STUB_CURRENCY} when the currency helper answers ${STUB_CURRENCY}`, async function () {
+                        // Swap the helper the template calls, and put the shipped one back whatever the case does.
+                        const shippedHelper = Handlebars.helpers.getMonetaryUnits;
+                        Handlebars.registerHelper("getMonetaryUnits", () => STUB_CURRENCY);
+
+                        try {
+                            item = await openPriceCell(actor);
+
+                            expect(
+                                readPriceLabel(item),
+                                "the Price cell named a currency of its own rather than the one the helper answers",
+                            ).to.equal(`Price (${STUB_CURRENCY})`);
+                        } finally {
+                            Handlebars.registerHelper("getMonetaryUnits", shippedHelper);
+                        }
+                    });
+
+                    it("stores a typed price as the number typed", async function () {
+                        // The Price cell takes no conversion, unlike the Weight cell. A writer that converted, or
+                        // a label that pushed its symbol into the value, lands a number other than the one typed.
+                        item = await openPriceCell(actor);
+
+                        const input = findCell(item.sheet, "system.PRICE", item);
+                        input.value = "99.95";
+                        input.dispatchEvent(new Event("change", { bubbles: true }));
+
+                        const landed = await waitUntil(() => item._source.system.PRICE === 99.95, WRITE_SETTLE_MS);
+
+                        expect(landed, `a typed 99.95 left ${item._source.system.PRICE} stored, not 99.95`).to.equal(
+                            true,
+                        );
+                    });
+                });
+
+                /**
+                 * The labels a sheet draws.
+                 *
+                 * A label reaches its cell through `for`, which the browser resolves by element `id` in any
+                 * window. The markup builds both halves from `rootId`, the id `DocumentSheet` gives one sheet, so
+                 * two open sheets carry different ids. A bare field path pairs one sheet and sends a second
+                 * sheet's click to the first window, and no id at all pairs nothing.
+                 */
+                describe("label pairing", function () {
+                    /**
+                     * Create two equipment items on one actor, and draw both sheets.
+                     *
+                     * Two sheets, because one sheet cannot repeat an id: the fault here appears when a second
+                     * window names an element another window named first. Equipment, because Weight and Price
+                     * are the labelled cells of an item sheet.
+                     *
+                     * @param {HeroSystem6eActor} owner Actor that owns both items.
+                     * @returns {Promise<HeroSystem6eItem[]>} The two items whose sheets drew.
+                     * @throws {Error} When Foundry creates fewer than two items.
+                     */
+                    async function openTwoEquipmentSheets(owner) {
+                        const items = await owner.createEmbeddedDocuments("Item", [
+                            { name: "Label pairing one", type: "equipment", system: { XMLID: "AID" } },
+                            { name: "Label pairing two", type: "equipment", system: { XMLID: "AID" } },
+                        ]);
+
+                        if (items.length !== 2) {
+                            throw new Error(`Fixture created ${items.length} equipment items, not two`);
+                        }
+
+                        for (const drawnItem of items) {
+                            await drawnItem.sheet.render({ force: true });
+                        }
+
+                        return items;
+                    }
+
+                    /** Items this case drew, so the teardown can close both sheets. */
+                    let drawn = [];
+
+                    beforeEach(async function () {
+                        actor = await createFixtureActor(this, false);
+                    });
+
+                    afterEach(async function () {
+                        for (const drawnItem of drawn) {
+                            await drawnItem.sheet.close();
+                        }
+
+                        drawn = [];
+                    });
+
+                    it("points every label at a cell of its own sheet, and names no id twice", async function () {
+                        drawn = await openTwoEquipmentSheets(actor);
+
+                        const roots = drawn.map((drawnItem) => drawnItem.sheet.element);
+                        const labels = roots.reduce(
+                            (count, root) => count + root.querySelectorAll("label[for]").length,
+                            0,
+                        );
+
+                        // Guard the sweep: a sheet that drew no label can report no fault.
+                        expect(labels, "no labelled cell drew, so the sweep checked nothing").to.be.above(0);
+
+                        expect(
+                            findLabelPairingFaults(roots),
+                            "a label names no cell of its own sheet, or two sheets share an element id",
+                        ).to.deep.equal([]);
                     });
                 });
             });

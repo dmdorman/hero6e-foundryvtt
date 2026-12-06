@@ -652,6 +652,48 @@ export async function waitUntil(condition, timeoutMs = 3000, intervalMs = 50) {
 }
 
 /**
+ * Report the label and id faults of drawn application elements.
+ *
+ * A `label` reaches its control through `for`, and the browser resolves that name by `id` anywhere in
+ * the document. A label whose target no element carries never focuses a field, and two open windows that
+ * repeat an id focus the field of the wrong window.
+ *
+ * Foundry gives every application instance an id, and `DocumentSheet` hands it to a template as `rootId`.
+ * Markup therefore pairs a cell with its label as `id="{{rootId}}-path"` and `for="{{rootId}}-path"`, and
+ * a field path alone names an id twice the moment two sheets of one type stand open.
+ *
+ * @param {HTMLElement[]} roots Drawn application elements to read.
+ * @returns {string[]} One line per fault: a label that names no control of its own application, and an id
+ *     that appears more than once. Empty when every label reaches its control.
+ */
+export function findLabelPairingFaults(roots) {
+    const faults = [];
+    const idCount = new Map();
+
+    for (const root of roots) {
+        for (const label of root.querySelectorAll("label[for]")) {
+            const control = label.htmlFor ? root.querySelector(`#${CSS.escape(label.htmlFor)}`) : null;
+
+            if (!control) {
+                faults.push(`${root.id}: label for="${label.htmlFor}" names no control of that application`);
+            }
+        }
+
+        for (const element of root.querySelectorAll("[id]")) {
+            idCount.set(element.id, (idCount.get(element.id) ?? 0) + 1);
+        }
+    }
+
+    for (const [id, count] of idCount) {
+        if (count > 1) {
+            faults.push(`id "${id}" names ${count} elements`);
+        }
+    }
+
+    return faults;
+}
+
+/**
  * Snapshot of the current chat message ids, for later diffing with
  * {@link messagesSince}.
  * @returns {Set<string>}

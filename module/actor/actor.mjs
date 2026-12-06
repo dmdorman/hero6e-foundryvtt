@@ -25,6 +25,7 @@ import {
 } from "../utility/movement.mjs";
 import { clamp, roundFavorPlayerAwayFromZero, roundFavorPlayerTowardsZero } from "../utility/round.mjs";
 import { doSuccessRoll, generateSuccessChatCard } from "../utility/success-card.mjs";
+import { convertMetersToSystemUnits, kgPerKiloton, kgPerTon } from "../utility/units.mjs";
 import {
     base64ToUtf8,
     defaultEditionIs5e,
@@ -496,7 +497,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             // (safeCharacteristicValue), so that is the property patched.
             if (calculatedSourceKeys.has(key)) {
                 const calculatedSourceValue = this._applyActiveEffectChangeEntries(basePlusLevels, nonItemEntries);
-                if (calculatedSourceValue !== Number(characteristic.value ?? 0)) {
+                if (calculatedSourceValue !== (characteristic.value ?? 0)) {
                     patch(`system.characteristics.${key}.value`, calculatedSourceValue);
                 }
             }
@@ -516,9 +517,9 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
                 // The base term is a fixed config function, so LEVELS is the only patchable term:
                 // setting LEVELS to (effective source - base) makes basePlusLevels read exactly the
                 // effect-adjusted source value.
-                const baseValue = Number(characteristic.baseInfo?.base?.(this) ?? 0);
+                const baseValue = characteristic.baseInfo?.base?.(this) ?? 0;
                 const figuredSourceValue = this._applyActiveEffectChangeEntries(basePlusLevels, figuredEntries);
-                if (Number.isFinite(baseValue) && figuredSourceValue !== basePlusLevels) {
+                if (figuredSourceValue !== basePlusLevels) {
                     patch(`system.${nativeKey}.LEVELS`, figuredSourceValue - baseValue);
                 }
             }
@@ -1921,159 +1922,164 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         });
     }
 
+    /**
+     * Lift capacity and running-throw distance for a STR amount.
+     *
+     * Each branch is one row of the STR table: capacity in kilograms and the distance a running throw
+     * carries in metres. 5e adds the negative-STR rows. The throw comes back in system units, so a 5e
+     * actor answers half the metres: a 5e unit holds 2 metres and a 6e unit holds 1. `formatLiftKg`
+     * turns the capacity into the text the table prints.
+     *
+     * @param {number} [str] - STR to look up. Defaults to this actor's current STR value.
+     *
+     * @returns {{liftKg: number, runningThrowMeters: number}} Capacity in kilograms, and the distance a
+     *   running throw carries in system units.
+     */
     strDetails(str) {
-        let strLiftText = "0kg";
-        let strRunningThrow = 0;
-        const value = Number.isFinite(Number(str)) ? Number(str) : this.getCharacteristic("str")?.value;
+        let liftKg = 0;
+        let runningThrowMeters = 0;
+        const value = str ?? this.getCharacteristic("str")?.value;
 
         if (value >= 105) {
-            strLiftText = `${50 + Math.floor((value - 105) / 5) * 25} ktons`;
-            strRunningThrow = 168 + Math.floor((value - 105) / 5) * 8;
+            liftKg = (50 + Math.floor((value - 105) / 5) * 25) * kgPerKiloton;
+            runningThrowMeters = 168 + Math.floor((value - 105) / 5) * 8;
         } else if (value >= 100) {
-            strLiftText = "25 ktons";
-            strRunningThrow = 160;
+            liftKg = 25 * kgPerKiloton;
+            runningThrowMeters = 160;
         } else if (value >= 95) {
-            strLiftText = "12.5 ktons";
-            strRunningThrow = 152;
+            liftKg = 12.5 * kgPerKiloton;
+            runningThrowMeters = 152;
         } else if (value >= 90) {
-            strLiftText = "6.4 ktons";
-            strRunningThrow = 144;
+            liftKg = 6.4 * kgPerKiloton;
+            runningThrowMeters = 144;
         } else if (value >= 85) {
-            strLiftText = "3.2 ktons";
-            strRunningThrow = 136;
+            liftKg = 3.2 * kgPerKiloton;
+            runningThrowMeters = 136;
         } else if (value >= 80) {
-            strLiftText = "1.6 ktons";
-            strRunningThrow = 128;
+            liftKg = 1.6 * kgPerKiloton;
+            runningThrowMeters = 128;
         } else if (value >= 75) {
-            strLiftText = "800 tons";
-            strRunningThrow = 120;
+            liftKg = 800 * kgPerTon;
+            runningThrowMeters = 120;
         } else if (value >= 70) {
-            strLiftText = "400 tons";
-            strRunningThrow = 112;
+            liftKg = 400 * kgPerTon;
+            runningThrowMeters = 112;
         } else if (value >= 65) {
-            strLiftText = "200 tons";
-            strRunningThrow = 104;
+            liftKg = 200 * kgPerTon;
+            runningThrowMeters = 104;
         } else if (value >= 60) {
-            strLiftText = "100 tons";
-            strRunningThrow = 96;
+            liftKg = 100 * kgPerTon;
+            runningThrowMeters = 96;
         } else if (value >= 55) {
-            strLiftText = "50 tons";
-            strRunningThrow = 88;
+            liftKg = 50 * kgPerTon;
+            runningThrowMeters = 88;
         } else if (value >= 50) {
-            strLiftText = "25 tons";
-            strRunningThrow = 80;
+            liftKg = 25 * kgPerTon;
+            runningThrowMeters = 80;
         } else if (value >= 45) {
-            strLiftText = "12.5 tons";
-            strRunningThrow = 72;
+            liftKg = 12.5 * kgPerTon;
+            runningThrowMeters = 72;
         } else if (value >= 40) {
-            strLiftText = "6,400kg";
-            strRunningThrow = 64;
+            liftKg = 6400;
+            runningThrowMeters = 64;
         } else if (value >= 35) {
-            strLiftText = "3,200kg";
-            strRunningThrow = 56;
+            liftKg = 3200;
+            runningThrowMeters = 56;
         } else if (value >= 30) {
-            strLiftText = "1,600kg";
-            strRunningThrow = 48;
+            liftKg = 1600;
+            runningThrowMeters = 48;
         } else if (value >= 28) {
-            strLiftText = "1,200kg";
-            strRunningThrow = 44;
+            liftKg = 1200;
+            runningThrowMeters = 44;
         } else if (value >= 25) {
-            strLiftText = "800kg";
-            strRunningThrow = 40;
+            liftKg = 800;
+            runningThrowMeters = 40;
         } else if (value >= 23) {
-            strLiftText = "600kg";
-            strRunningThrow = 36;
+            liftKg = 600;
+            runningThrowMeters = 36;
         } else if (value >= 20) {
-            strLiftText = "400kg";
-            strRunningThrow = 32;
+            liftKg = 400;
+            runningThrowMeters = 32;
         } else if (value >= 18) {
-            strLiftText = "300kg";
-            strRunningThrow = 28;
+            liftKg = 300;
+            runningThrowMeters = 28;
         } else if (value >= 15) {
-            strLiftText = "200kg";
-            strRunningThrow = 24;
+            liftKg = 200;
+            runningThrowMeters = 24;
         } else if (value >= 13) {
-            strLiftText = "150kg";
-            strRunningThrow = 20;
+            liftKg = 150;
+            runningThrowMeters = 20;
         } else if (value >= 10) {
-            strLiftText = "100kg";
-            strRunningThrow = 16;
+            liftKg = 100;
+            runningThrowMeters = 16;
         } else if (value >= 8) {
-            strLiftText = "75kg";
-            strRunningThrow = 12;
+            liftKg = 75;
+            runningThrowMeters = 12;
         } else if (value >= 5) {
-            strLiftText = "50kg";
-            strRunningThrow = 8;
+            liftKg = 50;
+            runningThrowMeters = 8;
         } else if (value >= 4) {
-            strLiftText = "38kg";
-            strRunningThrow = 6;
+            liftKg = 38;
+            runningThrowMeters = 6;
         } else if (value >= 3) {
-            strLiftText = "25kg";
-            strRunningThrow = 4;
+            liftKg = 25;
+            runningThrowMeters = 4;
         } else if (value >= 2) {
-            strLiftText = "16kg";
-            strRunningThrow = 3;
+            liftKg = 16;
+            runningThrowMeters = 3;
         } else if (value >= 1) {
-            strLiftText = "8kg";
-            strRunningThrow = 2;
+            liftKg = 8;
+            runningThrowMeters = 2;
         }
 
         // 5e allows negative strength
         if (this.system.is5e) {
             if (value < -25) {
-                strLiftText = "0kg";
-                strRunningThrow = 0;
+                liftKg = 0;
+                runningThrowMeters = 0;
             } else if (value < -23) {
-                strLiftText = "0.8kg";
-                strRunningThrow = 1;
+                liftKg = 0.8;
+                runningThrowMeters = 1;
             } else if (value < -20) {
-                strLiftText = "1kg";
-                strRunningThrow = 1;
+                liftKg = 1;
+                runningThrowMeters = 1;
             } else if (value < -18) {
-                strLiftText = "1.6kg";
-                strRunningThrow = 1;
+                liftKg = 1.6;
+                runningThrowMeters = 1;
             } else if (value < -15) {
-                strLiftText = "2kg";
-                strRunningThrow = 1;
+                liftKg = 2;
+                runningThrowMeters = 1;
             } else if (value < -13) {
-                strLiftText = "3.2kg";
-                strRunningThrow = 1;
+                liftKg = 3.2;
+                runningThrowMeters = 1;
             } else if (value < -10) {
-                strLiftText = "4kg";
-                strRunningThrow = 1;
+                liftKg = 4;
+                runningThrowMeters = 1;
             } else if (value < -8) {
-                strLiftText = "6.4kg";
-                strRunningThrow = 1;
+                liftKg = 6.4;
+                runningThrowMeters = 1;
             } else if (value < -5) {
-                strLiftText = "8kg";
-                strRunningThrow = 2;
+                liftKg = 8;
+                runningThrowMeters = 2;
             } else if (value < -3) {
-                strLiftText = "12.5kg";
-                strRunningThrow = 2;
+                liftKg = 12.5;
+                runningThrowMeters = 2;
             } else if (value < 0) {
-                strLiftText = "16kg";
-                strRunningThrow = 3;
+                liftKg = 16;
+                runningThrowMeters = 3;
             } else if (value < 3) {
-                strLiftText = "25kg";
-                strRunningThrow = 4;
+                liftKg = 25;
+                runningThrowMeters = 4;
             } else if (value < 5) {
-                strLiftText = "37kg";
-                strRunningThrow = 6;
+                liftKg = 37;
+                runningThrowMeters = 6;
             }
-            strRunningThrow /= 2;
         }
 
-        // Get numeric strLiftKg
-        let m = strLiftText.replace(",", "").match(/(\d+)kg/);
-        let strLiftKg = m ? m[1] : 0;
-
-        m = strLiftText.replace(",", "").match(/(\d+) tons/);
-        strLiftKg = m ? m[1] * 1000 : strLiftKg;
-
-        m = strLiftText.replace(",", "").match(/(\d+) ktons/);
-        strLiftKg = m ? m[1] * 1000 * 1000 : strLiftKg;
-
-        return { strLiftText, strThrow: strRunningThrow, strLiftKg };
+        return {
+            liftKg,
+            runningThrowSystemUnits: convertMetersToSystemUnits(runningThrowMeters, this.system.is5e),
+        };
     }
 
     async applySizeEffect(changed) {
@@ -2170,12 +2176,23 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         const strValue = Number(
             changed?.system?.characteristics?.str?.value ?? this.getCharacteristic("str")?.value ?? 0,
         );
-        const { strLiftKg } = this.strDetails(strValue);
-        const encumbrance = this.encumbrance;
+        const { liftKg } = this.strDetails(strValue);
+        const carriedMassKg = this.encumbrance.mass;
 
         // Is actor encumbered?
         let dcvDex = 0;
-        const maxStrengthPct = roundFavorPlayerTowardsZero((100 * encumbrance) / strLiftKg);
+        // Both sides are kilograms: `encumbrance.mass` is carried mass, `liftKg` is capacity.
+        // A 5e actor below STR -25 lifts 0 kg, so answer 100 when it carries anything. Dividing by zero
+        // would answer Infinity and roundFavorPlayerTowardsZero turns Infinity into NaN.
+        const maxStrengthPct =
+            liftKg > 0 ? roundFavorPlayerTowardsZero((100 * carriedMassKg) / liftKg) : carriedMassKg > 0 ? 100 : 0;
+        if (Number.isNaN(maxStrengthPct)) {
+            console.error(
+                `${this.name}: cannot compute encumbrance from ${carriedMassKg} kg carried against a ${liftKg} kg lift.`,
+            );
+
+            return;
+        }
         if (maxStrengthPct >= 90) {
             dcvDex = -5;
         } else if (maxStrengthPct >= 75) {
@@ -2645,7 +2662,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             }
         }
 
-        const base = Number(info.base?.(this) ?? characteristic.base ?? 0);
+        const base = info.base?.(this) ?? characteristic.base ?? 0;
         return base + nativeLevels;
     }
 

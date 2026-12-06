@@ -127,7 +127,8 @@ export class PresenceAttackApplication extends HeroApplication {
         let preAttackMods = 0;
         const preAttackModInputs = form.querySelectorAll("INPUT:checked");
         for (const preAttackInput of preAttackModInputs) {
-            const preAttackModItem = this.actor.items.get(preAttackInput.id);
+            // The id is window-scoped, so the item key rides in data-item-id.
+            const preAttackModItem = this.actor.items.get(preAttackInput.dataset.itemId);
 
             let numDice;
             if (preAttackModItem.system.XMLID === "STRIKING_APPEARANCE") {

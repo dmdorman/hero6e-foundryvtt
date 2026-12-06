@@ -1,4 +1,4 @@
-import { createQuenchActor, deleteQuenchActor } from "./quench-helper.mjs";
+import { createQuenchActor, deleteQuenchActor, findLabelPairingFaults } from "./quench-helper.mjs";
 import { ItemModifierApplicationV2 } from "../applications/item/item-modifier-application.mjs";
 import { getAndSetGameSetting } from "../settings/settings-helpers.mjs";
 import {
@@ -650,6 +650,46 @@ export function registerNumericInputTests(quench) {
                         await deleteQuenchActor({ quench: this, actor });
 
                         expect(retired.map((input) => input.outerHTML.slice(0, 120))).to.deep.equal([]);
+                    });
+
+                    it("points every label at a cell of its own sheet, and names no id twice", async function () {
+                        // Two sheets, because one sheet cannot repeat an id: that fault needs a second window
+                        // naming an element the first named. The background part holds the labelled cells of an
+                        // actor sheet, and the sheet draws that part without a click.
+                        const drawn = [];
+
+                        try {
+                            for (const name of ["paired labels one", "paired labels two"]) {
+                                const pairActor = await createQuenchActor({
+                                    quench: this,
+                                    actorType: "pc",
+                                    is5e: false,
+                                    name,
+                                });
+
+                                drawn.push(pairActor);
+                                await pairActor.sheet.render({ force: true });
+                            }
+
+                            const roots = drawn.map((pairActor) => pairActor.sheet.element);
+                            const labels = roots.reduce(
+                                (count, root) => count + root.querySelectorAll("label[for]").length,
+                                0,
+                            );
+
+                            // Guard the sweep: a sheet that drew no label can report no fault.
+                            expect(labels, "no labelled cell drew, so the sweep checked nothing").to.be.above(0);
+
+                            expect(
+                                findLabelPairingFaults(roots),
+                                "a label names no cell of its own sheet, or two sheets share an element id",
+                            ).to.deep.equal([]);
+                        } finally {
+                            for (const pairActor of drawn) {
+                                await pairActor.sheet.close();
+                                await deleteQuenchActor({ quench: this, actor: pairActor });
+                            }
+                        }
                     });
 
                     it("floors EXPERIENCE at 0, so a minus lands outside", async function () {

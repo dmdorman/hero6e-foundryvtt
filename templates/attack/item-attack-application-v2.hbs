@@ -38,18 +38,18 @@
         <div class="multi-attack-options target-container">
           <div class="target-info-header">
             {{!-- could probably do this as an #each and pass it in if there are variations --}}
-            <div>Target</div>
-            <div>Attack</div>
+            <div id="{{rootId}}-multiAttackTargetHeader">Target</div>
+            <div id="{{rootId}}-multiAttackItemHeader">Attack</div>
             <div>+/-</div>
           </div>
           {{#each action.maneuver.attackKeys as |multiAttack index|}}
             <div class="target-info-row">
-              <select class="ellipsis-text target-name" name="{{multiAttack.attackKey}}-target" id="{{multiAttack.attackKey}}-target" {{#if @root/action.current.missed}}disabled{{/if}} >
+              <select class="ellipsis-text target-name" name="{{multiAttack.attackKey}}-target" id="{{@root/rootId}}-{{multiAttack.attackKey}}-target" aria-labelledby="{{@root/rootId}}-multiAttackTargetHeader" {{#if @root/action.current.missed}}disabled{{/if}} >
                 {{#each @root/targets as |target|}}
                   <option value={{target.id}} {{#if (eq target.id multiAttack.targetKey)}}selected{{/if}}>{{target.name}}</option>
                 {{/each}}
               </select>
-              <select name="{{multiAttack.attackKey}}" id="{{multiAttack.attackKey}}" {{#if @root/action.current.missed}}disabled{{/if}}>
+              <select name="{{multiAttack.attackKey}}" id="{{@root/rootId}}-{{multiAttack.attackKey}}" aria-labelledby="{{@root/rootId}}-multiAttackItemHeader" {{#if @root/action.current.missed}}disabled{{/if}}>
                 {{#each @root/multiAttackItems as |item|}}
                   <option value={{item.id}}{{#if (eq item.id multiAttack.itemKey)}} selected{{/if}}>{{item.name}}</option>
                 {{/each}}
@@ -140,9 +140,9 @@
       {{!ENTANGLE}}
       {{#if entangleExists}}
         <div class="form-group">
-          <label>Target Entangle(s)</label>
+          <label for="{{rootId}}-targetEntangle">Target Entangle(s)</label>
           <div>
-            <input class="item-toggle" type="checkbox" name="targetEntangle" {{checked
+            <input id="{{rootId}}-targetEntangle" class="item-toggle" type="checkbox" name="targetEntangle" {{checked
               targetEntangle}} data-dtype="Boolean" />
           </div>
         </div>
@@ -153,8 +153,8 @@
       {{!-- Placed shot (hit location) form group --}}
       {{#if hitLocationsEnabled}}
         <div class="form-group">
-          <label>Placed Shot</label>
-          <select name="aim">
+          <label for="{{rootId}}-aim">Placed Shot</label>
+          <select id="{{rootId}}-aim" name="aim">
             {{selectOptions hitLoc selected=aim valueAttr="key" labelAttr="label" disabled="disabled"}}
           </select>
         </div>
@@ -163,8 +163,8 @@
       {{!-- Placed shot (hit location side) form group --}}
       {{#if hitLocationSideEnabled}}
         <div class="form-group">
-          <label>Placed Shot Side</label>
-          <select name="aimSide" id="aimSide">
+          <label for="{{rootId}}-aimSide">Placed Shot Side</label>
+          <select name="aimSide" id="{{rootId}}-aimSide">
             {{selectOptions hitLocSide selected=aimSide valueAttr="key" labelAttr="label" disabled="disabled"}}
           </select>
         </div>
@@ -172,38 +172,38 @@
 
       {{#if mindScanChoices}}
         <div class="form-group">
-          <label>{{localize "Items.Attack.OmcvMod"}}</label>
-          {{numberInput omcvMod name="omcvMod" step=1 min=-99 max=99}}
+          <label for="{{rootId}}-omcvMod">{{localize "Items.Attack.OmcvMod"}}</label>
+          {{numberInput omcvMod name="omcvMod" id=(concat rootId "-omcvMod") step=1 min=-99 max=99}}
         </div>
 
         <div class="form-group">
-          <label>{{localize "Items.Attack.DmcvMod"}}</label>
-          {{numberInput dmcvMod name="dmcvMod" step=1 min=-99 max=99}}
+          <label for="{{rootId}}-dmcvMod">{{localize "Items.Attack.DmcvMod"}}</label>
+          {{numberInput dmcvMod name="dmcvMod" id=(concat rootId "-dmcvMod") step=1 min=-99 max=99}}
         </div>
       {{else}}
         <div class="form-group">
-          <label>{{localize "Items.Attack.OcvMod"}}</label>
-          {{numberInput ocvMod name="ocvMod" step=1 min=-99 max=99}}
+          <label for="{{rootId}}-ocvMod">{{localize "Items.Attack.OcvMod"}}</label>
+          {{numberInput ocvMod name="ocvMod" id=(concat rootId "-ocvMod") step=1 min=-99 max=99}}
         </div>
 
         <div class="form-group">
-          <label>{{localize "Items.Attack.DcvMod"}}</label>
-          {{numberInput dcvMod name="dcvMod" step=1 min=-99 max=99}}
+          <label for="{{rootId}}-dcvMod">{{localize "Items.Attack.DcvMod"}}</label>
+          {{numberInput dcvMod name="dcvMod" id=(concat rootId "-dcvMod") step=1 min=-99 max=99}}
         </div>
       {{/if}}
 
       {{#if showVelocity}}
         <div class="form-group">
-          <label>{{localize "Items.Attack.Velocity"}} ({{velocitySystemUnits}}/phase)</label>
-          {{numberInput velocity name="velocity" step=1 min=0 max=999 title="Typically you assume a starting velocity of 0, accelerate up to half your full move, then decelerate back to a 0 velocity.  A character can accelerate at a rate of 5m per meter.  If the Drag Ruler module is enabled, combat has started, and token has moved on its phase, then a velocity estimate is provided.  A simplistic solution is to assume velocity is equal to the movement speed."}}  
+          <label for="{{rootId}}-velocity">{{localize "Items.Attack.Velocity"}} ({{velocitySystemUnits}}/phase)</label>
+          {{numberInput velocity name="velocity" id=(concat rootId "-velocity") title="Typically you assume a starting velocity of 0, accelerate up to half your full move, then decelerate back to a 0 velocity.  A character can accelerate at a rate of 5m per meter.  If the Drag Ruler module is enabled, combat has started, and token has moved on its phase, then a velocity estimate is provided.  A simplistic solution is to assume velocity is equal to the movement speed." step=1 min=0 max=999}}  
         </div>
       {{/if}}
 
       {{#if (gt originalItem._realCost 0)}}
         <div class="form-group">
-          <label>Reducing &amp; Pushing</label>
+          <label for="{{rootId}}-effectiveRealCost">Reducing &amp; Pushing</label>
           <div class="noflexwrap">
-            {{numberInput effectiveRealCost name="effectiveRealCost" step=1 min=1 max=999}}
+            {{numberInput effectiveRealCost name="effectiveRealCost" id=(concat rootId "-effectiveRealCost") step=1 min=1 max=999}}
             <label>/ {{originalItem._realCost}} Character Points</label>
           </div>
         </div>
@@ -211,9 +211,9 @@
 
       {{#if (or effectiveItem.system.usesStrength effectiveItem.system.usesTk multiAttackCurrentItem.system.usesStrength multiAttackCurrentItem.system.usesTk)}}
         <div class="form-group">
-          <label>Effective Strength</label>
+          <label for="{{rootId}}-effectiveStr">Effective Strength</label>
           <div class="noflexwrap">
-            {{numberInput effectiveStr name="effectiveStr" step=1 min=0 max=999}}
+            {{numberInput effectiveStr name="effectiveStr" id=(concat rootId "-effectiveStr") step=1 min=0 max=999}}
             <label>/ {{str}}</label>
           </div>
         </div>
@@ -247,10 +247,10 @@
 
       {{#if (gt (objectNumKeys maPossibleWeapons) 0)}}
         <div class="form-group">
-          <label>
+          <label for="{{rootId}}-maSelectedWeaponId">
             Maneuver with Weapon
           </label>
-          <select name="maSelectedWeaponId" id="maSelectedWeaponId">
+          <select name="maSelectedWeaponId" id="{{rootId}}-maSelectedWeaponId">
             {{selectOptions maPossibleWeapons selected=maSelectedWeaponId valueAttr="id" labelAttr="label" disabled="disabled"}}
           </select>
         </div>
@@ -284,29 +284,29 @@
 
       {{#if boostableChargesAvailable}}
         <div class="form-group">
-          <label>Boostable ({{boostableChargesAvailable}})</label>
-          {{numberInput boostableChargesToUse name="boostableChargesToUse" step=1 min=0 max=999}}
+          <label for="{{rootId}}-boostableChargesToUse">Boostable ({{boostableChargesAvailable}})</label>
+          {{numberInput boostableChargesToUse name="boostableChargesToUse" id=(concat rootId "-boostableChargesToUse") step=1 min=0 max=999}}
         </div>
       {{/if}}
 
       {{#if (gt autofireShotsAvailable 1)}}
         <div class="form-group">
-          <label>Autofire (max {{autofireShotsAvailable}})</label>
-          {{numberInput autofireShotsToUse name="autofireShotsToUse" step=1 min=1 max=999}}
+          <label for="{{rootId}}-autofireShotsToUse">Autofire (max {{autofireShotsAvailable}})</label>
+          {{numberInput autofireShotsToUse name="autofireShotsToUse" id=(concat rootId "-autofireShotsToUse") step=1 min=1 max=999}}
         </div>
       {{/if}}
 
       {{#if mindScanChoices}}
         <div class="form-group">
-          <label>Number of Minds</label>
-          <select name="mindScanMinds" data-dtype="text">
+          <label for="{{rootId}}-mindScanMinds">Number of Minds</label>
+          <select id="{{rootId}}-mindScanMinds" name="mindScanMinds" data-dtype="text">
             {{selectOptions mindScanChoices valueAttr="key" labelAttr="label" selected=mindScanMinds}}
           </select>
         </div>
 
         <div class="form-group">
-          <label>Familiar Mind</label>
-          <select name="mindScanFamiliar" data-dtype="text">
+          <label for="{{rootId}}-mindScanFamiliar">Familiar Mind</label>
+          <select id="{{rootId}}-mindScanFamiliar" name="mindScanFamiliar" data-dtype="text">
             {{selectOptions mindScanFamiliarOptions valueAttr="key" labelAttr="label" selected=mindScanFamiliar}}
           </select>
         </div>
@@ -315,15 +315,15 @@
       {{!-- Penalty Skill Levels --}}
       {{#if psls.length}}
         <div class="form-group">
-          <label>
+          <label id="{{rootId}}-pslCaption">
             Penalty Skill Levels
           </label>
-          <div>
+          <div role="group" aria-labelledby="{{rootId}}-pslCaption">
             <table>
               {{#each psls}}
                 <tr>
                   <td style="width:1%">
-                    <input class="item-toggle" id="{{this.id}}" type="checkbox" name="{{this.id}}.system.checked" {{checked
+                    <input class="item-toggle" id="{{@root/rootId}}-{{this.id}}" type="checkbox" aria-label="{{this.system.description}}" name="{{this.id}}.system.checked" {{checked
                       this.system.checked}} data-dtype="Boolean" />
                   </td>
                   <td style="text-align:left">
