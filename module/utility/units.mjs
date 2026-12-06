@@ -23,6 +23,46 @@ export function convertKgToLbs(massInKg) {
     return massInKg / kgPerLb;
 }
 
+/** Kilograms in one metric ton. */
+export const kgPerTon = 1000;
+
+/** Kilograms in one metric kiloton. */
+export const kgPerKiloton = 1000000;
+
+/** Kilograms at which the STR table stops printing kilograms. */
+const LIFT_KILOGRAMS_PER_TON_BREAK = 10 * kgPerTon;
+
+/**
+ * Digits for a lift amount: thousands commas, at most one decimal, no trailing `.0`.
+ *
+ * The locale is pinned to "en" so the table prints the same digits whatever language the game runs in.
+ * Foundry 14 offers no number formatter of its own: `foundry.utils` carries only `formatFileSize`.
+ */
+const liftDigits = new Intl.NumberFormat("en", { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+
+/**
+ * Print a lift capacity the way the STR table prints it.
+ *
+ * Kilograms below 10 tons, tons below 1 kiloton, kilotons above that. One decimal at most. A space
+ * separates the number and the unit, as the book's table does. The old ladder strings ran `kg` tight
+ * against the number; do not restore that.
+ *
+ * @param {number} liftKg - Capacity in kilograms.
+ *
+ * @returns {string} Printed capacity, for example `"6,400 kg"` or `"12.5 tons"`.
+ */
+export function formatLiftKg(liftKg) {
+    if (liftKg >= kgPerKiloton) {
+        return `${liftDigits.format(liftKg / kgPerKiloton)} ktons`;
+    }
+
+    if (liftKg >= LIFT_KILOGRAMS_PER_TON_BREAK) {
+        return `${liftDigits.format(liftKg / kgPerTon)} tons`;
+    }
+
+    return `${liftDigits.format(liftKg)} kg`;
+}
+
 export function convertInchesToCm(lengthInInches) {
     return lengthInInches * cmPerInch;
 }
@@ -119,6 +159,20 @@ export function convertSystemUnitsToMeters(distanceInSystemUnits, is5e) {
     is5e = coerceIs5eOrWarn(is5e);
 
     return distanceInSystemUnits * (is5e ? 2 : 1);
+}
+
+/**
+ * Convert metres to system units, unrounded. A 5e system unit holds 2 metres and a 6e system unit holds
+ * 1, so 5e answers half as many units and a half unit survives: 1 m is 0.5" in 5e.
+ *
+ * @param {number} distanceInMeters
+ * @param {boolean} is5e
+ * @returns number
+ */
+export function convertMetersToSystemUnits(distanceInMeters, is5e) {
+    is5e = coerceIs5eOrWarn(is5e);
+
+    return distanceInMeters / convertSystemUnitsToMeters(1, is5e);
 }
 
 /**
@@ -317,7 +371,7 @@ export function calculateVelocityInSystemUnits(mover) {
 
     // Simplistic velocity calc using current movement
     // TODO: This is likely wrong for Teleport and other movements with quirky velocity rules.
-    const velocity = parseInt(actor.getMovementCharacteristic(movementKey)?.value || 0);
+    const velocity = actor.getMovementCharacteristic(movementKey)?.value ?? 0;
 
     return Math.max(0, velocity);
 }

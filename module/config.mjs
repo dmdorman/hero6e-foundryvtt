@@ -38,6 +38,7 @@ import { FrozenSet, freezeDeep } from "./utility/freeze-helpers.mjs";
 import { roundFavorPlayerAwayFromZero, roundFavorPlayerTowardsZero } from "./utility/round.mjs";
 import {
     convertHexesToSystemUnits,
+    formatLiftKg,
     getRoundedUpDistanceInSystemUnits,
     getSystemDisplayUnits,
     hexDistanceToSystemDisplayString,
@@ -1227,8 +1228,8 @@ function labelsWithType(powerList, type) {
             baseEffectDicePartsBundle: characteristicBaseEffectDiceParts,
             notes: function (char) {
                 const strDetails = char.actor.strDetails();
-                return `lift ${strDetails.strLiftText}, running throw ${
-                    strDetails.strThrow
+                return `lift ${formatLiftKg(strDetails.liftKg)}, running throw ${
+                    strDetails.runningThrowSystemUnits
                 }${getSystemDisplayUnits(char.actor.is5e)}`;
             },
             xml: `<STR XMLID="STR" ID="1712377060992" BASECOST="0.0" LEVELS="0" ALIAS="STR" POSITION="1" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes" ADD_MODIFIERS_TO_BASE="No"></STR>`,
@@ -19455,7 +19456,7 @@ HERO.characteristicHasTypes5e = hasTypesByLabel(HERO.powers5e);
                 const actor = item.actor;
 
                 return actor
-                    ? `${item.actor.strDetails().strThrow}${getSystemDisplayUnits(item.actor.is5e)}; `
+                    ? `${item.actor.strDetails().runningThrowSystemUnits}${getSystemDisplayUnits(item.actor.is5e)}; `
                     : "[Range based on actor STR]; ";
             },
             xml: `<MODIFIER XMLID="RANGEBASEDONSTR" ID="1703219636358" BASECOST="-0.25" LEVELS="0" ALIAS="Range Based On Strength" POSITION="-1" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" COMMENTS="" PRIVATE="No" FORCEALLOW="No"></MODIFIER>`,
