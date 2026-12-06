@@ -273,8 +273,8 @@
 {{!-- Hero Designer only sets DAMAGETYPE on custom maneuvers; standard maneuvers always export 0 (None) and derive damage from EFFECT --}}
 {{#if item.system.DAMAGETYPE}}
     <div class="form-group" title="Hero Designer sets this only for custom maneuvers; standard maneuvers always export None and derive their damage from EFFECT.">
-        <label for="{{rootId}}-system.DAMAGETYPE">DAMAGETYPE</label>
         {{#if martialArtsDamageTypeChoices}}
+            <label for="{{rootId}}-system.DAMAGETYPE">DAMAGETYPE</label>
             <select id="{{rootId}}-system.DAMAGETYPE" name="system.DAMAGETYPE" data-dtype="Number">
                 {{selectOptions martialArtsDamageTypeChoices selected=item.system.DAMAGETYPE valueAttr="key" labelAttr="label"}}
             </select>
