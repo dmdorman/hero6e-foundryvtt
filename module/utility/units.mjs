@@ -93,6 +93,23 @@ export function heightInDisplayUnits(lengthInInches) {
 }
 
 /**
+ * Inches to store for a height a cell holds in the sheet's display unit.
+ *
+ * The inverse of `heightInDisplayUnits`. Display units follow the `metricUnits` setting: centimetres on a
+ * metric sheet, inches on every other sheet. The answer is inches either way, because documents store inches.
+ * How much precision survives the commit depends on the text the field drew, because the field's declared
+ * `step` rounds what it shows.
+ *
+ * @param {number} displayHeight Height in the unit the sheet displays: centimetres when metric, inches
+ *     otherwise.
+ *
+ * @returns {number} Height in inches, for storage.
+ */
+export function displayHeightInInches(displayHeight) {
+    return metricUnitsEnabled() ? convertCmToInches(displayHeight) : displayHeight;
+}
+
+/**
  * Weight in the unit a sheet draws: kilograms when metric, pounds otherwise.
  *
  * Documents store pounds. This converts for the drawing step only, and rounds nothing, because the
@@ -106,17 +123,19 @@ export function weightInDisplayUnits(massInLbs) {
 }
 
 /**
- * Pounds to store for a weight the player entered in the unit a sheet draws.
+ * Pounds to store for a weight a cell holds in the sheet's display unit.
  *
- * The inverse of `weightInDisplayUnits`: a metric sheet takes kilograms, every other sheet takes pounds.
- * How much precision survives the commit depends on the text the field drew, because the field's declared
- * `step` rounds what it shows.
+ * The inverse of `weightInDisplayUnits`. Display units follow the `metricUnits` setting: kilograms on a metric
+ * sheet, pounds on every other sheet. The answer is pounds either way, because documents store pounds. How
+ * much precision survives the commit depends on the text the field drew, because the field's declared `step`
+ * rounds what it shows.
  *
- * @param {number} displayWeight Weight as entered: kilograms when metric, pounds otherwise.
+ * @param {number} displayWeight Weight in the unit the sheet displays: kilograms when metric, pounds
+ *     otherwise.
  *
  * @returns {number} Weight in pounds, for storage.
  */
-export function weightFromDisplayUnits(displayWeight) {
+export function displayWeightInLbs(displayWeight) {
     return metricUnitsEnabled() ? convertKgToLbs(displayWeight) : displayWeight;
 }
 

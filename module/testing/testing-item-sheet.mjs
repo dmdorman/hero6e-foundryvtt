@@ -538,6 +538,13 @@ export function registerItemSheetTests(quench) {
                     /** Stored pounds. 123.456 lb is 55.998699630720004 kg, so neither unit draws clean. */
                     const STORED_WEIGHT_LBS = 123.456;
 
+                    /**
+                     * Budget for the reject path to repaint one cell. It answers in a microtask, so the wait
+                     * only absorbs a slow render. Keep it under Mocha's 2000 ms case timeout: a budget that
+                     * reaches Mocha first replaces the failure message with a timeout.
+                     */
+                    const RESTORE_SETTLE_MS = 250;
+
                     /** 100 kg in pounds: 100 / kgPerLb. */
                     const HUNDRED_KG_IN_POUNDS = 220.46226218487757;
 
@@ -621,8 +628,9 @@ export function registerItemSheetTests(quench) {
                     /**
                      * Type into the Weight cell of a rendered sheet.
                      *
-                     * The cell's change handler runs to completion inside the dispatch, including its reject
-                     * path, so a caller needs no wait to see a rejection.
+                     * A number input sanitises text it cannot parse, so `"abc"` reaches the handler as an empty
+                     * value. The handler answers in a later microtask: `#onChangeInput` awaits the writer, so a
+                     * caller waits for the state the edit causes.
                      *
                      * @param {HeroSystem6eItem} item Item whose sheet renders.
                      * @param {string} text Text to type.
@@ -694,8 +702,8 @@ export function registerItemSheetTests(quench) {
                         await item.update({ "system.WEIGHT": HUNDRED_KG_IN_POUNDS });
                         await item.sheet.render({ force: true });
 
-                        // Count writes instead of waiting for one that must never arrive. A rejection lands
-                        // inside the dispatched change event, so the count is final when the dispatch returns.
+                        // Count writes instead of waiting for one that must never arrive. The spy stays
+                        // installed until the cell restores itself, so a late write still counts.
                         const writes = [];
                         const update = item.update.bind(item);
                         item.update = (data, options) => {
@@ -703,17 +711,20 @@ export function registerItemSheetTests(quench) {
                             return update(data, options);
                         };
 
+                        let restored = false;
                         try {
                             typeIntoWeightCell(item, "abc");
+                            restored = await waitUntil(() => readWeightCell(item).text === "100", RESTORE_SETTLE_MS);
                         } finally {
                             delete item.update;
                         }
 
-                        expect(writes, "a rejected edit reached item.update").to.deep.equal([]);
+                        const shown = readWeightCell(item).text;
                         expect(
-                            readWeightCell(item).text,
-                            "the cell restored pounds into a cell labelled kilograms",
-                        ).to.equal("100");
+                            restored,
+                            `the cell showed "${shown}", not the 100 kilograms its markup carries`,
+                        ).to.equal(true);
+                        expect(writes, "a rejected edit reached item.update").to.deep.equal([]);
                     });
                 });
 

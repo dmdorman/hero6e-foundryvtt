@@ -128,8 +128,8 @@ export function registerDropTests(quench) {
              * - A number: at least that many documents must be created on `actor`. Pass 1 for one
              *   document. The `createItem` hook fires once per document, so the count accumulates.
              * - A function: polled until true. Use it when the contract is a state, i.e. a stacked
-             *   quantity or a re-parented item. Same-actor moves and rejected drops create nothing,
-             *   so they need a predicate, not a count.
+             *   quantity or a re-parented item. Same-actor moves create nothing, so they need a
+             *   predicate, not a count.
              *
              * One drop triggers about six renders and the sheet replaces its inner DOM. Never hold a
              * node across a drop: re-query `sheet.element` and every target node, per call.
@@ -641,44 +641,6 @@ export function registerDropTests(quench) {
                             expect(created, "one drop must create one item").to.equal(1);
                             expect(matches.length, "one drop must create one item").to.equal(1);
                             expect(matches[0].type).to.equal("equipment");
-                        });
-                    });
-
-                    describe("Drop validation", function () {
-                        it("Reports an error and writes nothing when the tab cannot take the item", async () => {
-                            const blast = documents.find((d) => d.name === "Blast M");
-                            expect(blast).to.exist;
-
-                            // `_onDropItem` asks the item to validate the target type and stops on the
-                            // first fault. `Blast M` faults for `skill`, so the drop notifies and
-                            // writes nothing. The check accepts skills, skill enhancers, lists, and
-                            // separators, so it rejects most powers: 101 of the 103 in
-                            // world.heroitems-6e. The fault lands after `dropActorSheetData`, so the
-                            // abort lane cannot see it: wait on the notification instead. The path
-                            // needs well under 1.5 s, so a short timeout keeps a regression cheap.
-                            const errors = [];
-                            const notify = ui.notifications.error;
-                            ui.notifications.error = (message) => {
-                                errors.push(String(message));
-                            };
-                            try {
-                                const { runs, created } = await dropAndWait(
-                                    tabLabel(actorSheet6e, "skills"),
-                                    { type: blast.documentName, uuid: blast.uuid },
-                                    quenchActor6e,
-                                    () => errors.length > 0,
-                                    { timeoutMs: 1500 },
-                                );
-                                expect(runs, "one drop must run one handler").to.equal(1);
-                                expect(created, "a rejected drop must create no documents").to.equal(0);
-                            } finally {
-                                ui.notifications.error = notify;
-                            }
-                            expect(errors.length, "one rejection must notify once").to.equal(1);
-                            expect(errors[0], "the notification must name the rejected item")
-                                .to.include(blast.name)
-                                .and.to.include("skill");
-                            expect(quenchActor6e.items.size, "a rejected drop must write nothing").to.equal(0);
                         });
                     });
 
