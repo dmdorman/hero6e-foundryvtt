@@ -139,7 +139,7 @@ export function getCharacteristicMaxFromActor(actor, name) {
  * A fixture built with `new HeroSystem6eActor()` has no id, so `actor.update()` cannot persist to
  * it. Seed the properties before the fixture adds items, then read them back with
  * `getCharacteristicFromActor`. Pass a saved actor and this helper refuses: use
- * `updateCharacteristicPropertiesOnActor`, which runs the update funnel.
+ * `updateCharacteristicPropertiesOnActor`, which runs the write accessor.
  *
  * @param {HeroSystem6eActor} actor Unsaved actor to seed.
  * @param {string} name Characteristic label or movement mode. Any case.
@@ -157,7 +157,7 @@ export function setCharacteristicPropertiesOnUnsavedActor(actor, name, propertie
     if (actor.id) {
         throw new Error(
             `setCharacteristicPropertiesOnUnsavedActor: ${actor.name} is saved. ` +
-                "Use updateCharacteristicPropertiesOnActor, which runs the update funnel.",
+                "Use updateCharacteristicPropertiesOnActor, which runs the write accessor.",
         );
     }
 
@@ -198,7 +198,7 @@ export function getUsableNamesFromActor(actor) {
 /**
  * Ask whether this actor has a characteristic or may move that way.
  *
- * The one door to `Actor#hasCharacteristic`. Keep the question here, so a semantics change lands in
+ * The one helper for `Actor#hasCharacteristic`. Keep the question here, so a semantics change lands in
  * one place. A "yes" answers permission, not purchase: every actor type stores a node for every
  * label, so a stored node proves nothing. Read a value with `getCharacteristicValueFromActor` to
  * learn what the actor bought.
@@ -219,7 +219,7 @@ export function actorHasCharacteristic(actor, name) {
 }
 
 /**
- * Write characteristic properties through the update funnel.
+ * Write characteristic properties through the write accessor.
  *
  * Never assigns to the model. A direct write skips `_preUpdate`, so a test can
  * reach a state the app cannot produce.

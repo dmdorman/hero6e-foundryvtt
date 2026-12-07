@@ -567,7 +567,7 @@ export async function activateManeuver(item) {
         return;
     }
 
-    // Every activation path funnels through here (toggle, sheet roll, attack
+    // Every activation path goes through here (toggle, sheet roll, attack
     // flow), so this is the one reliable spot to offer the out-of-turn Abort.
     // Deliberately not awaited: cards and effect creation must not block on
     // the confirmation dialog.

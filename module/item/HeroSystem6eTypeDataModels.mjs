@@ -1687,6 +1687,16 @@ export class HeroItemCharacteristic extends foundry.abstract.DataModel {
     }
 }
 
+/**
+ * A characteristic node as callers read it: the class below plus the fields `defineSchema` builds at
+ * runtime. A `@property` tag on a class docblock declares nothing, so the stored fields ride on an
+ * intersection. A real class field would shadow the value the DataModel writes, so none is declared.
+ *
+ * `characteristicMax` stays out until the campaign-maximum ruling lands.
+ *
+ * @typedef {HeroActorCharacteristic & { value: number, max: number }} HeroCharacteristicNode
+ */
+
 export class HeroActorCharacteristic extends foundry.abstract.DataModel {
     static defineSchema() {
         return {

@@ -69,7 +69,7 @@ const GROUPS = freezeDeep({
     activeEffects: "Active effects versus stored values",
     computerAi: "Computer and AI uploads",
     automaton6e: "6e automaton",
-    writeFunnel: "Write funnel and derived recompute",
+    writeAccessor: "Write accessor and derived recompute",
     conversion: "Edition comparison: the same LEVELS numbers in a 5e sheet and a 6e sheet",
     damage: "Damage and recovery boundaries on STUN, END, and BODY",
     labels: "Label case and unknown labels",
@@ -339,7 +339,7 @@ export function buildRequiredCases() {
     activeEffectCases(add);
     computerAiCases(add);
     automaton6eCases(add);
-    writeFunnelCases(add);
+    writeAccessorCases(add);
     conversionCases(add);
     damageCases(add);
     labelCases(add);
@@ -524,7 +524,7 @@ function usableSetCases(add) {
  *
  * Measured on a live 6e pc with a saved effect: `str.max` ADD 5 moves max 10 to 15, and a value written
  * below the max stays there. `str.value` ADD 2 moves the value alone. Setting `disabled` on either
- * effect takes its contribution back off, on both doors. The stored node keeps 10 and 5 throughout.
+ * effect takes its contribution back off, on both helpers. The stored node keeps 10 and 5 throughout.
  *
  * @param {RequiredCaseBuilder} add Case builder.
  */
@@ -581,19 +581,19 @@ function automaton6eCases(add) {
 }
 
 /**
- * Add the write funnel cases. Every one goes through `updateCharacteristicPropertiesOnActor` or `updateMultipleCharacteristicsOnActor`.
+ * Add the write accessor cases. Every one goes through `updateCharacteristicPropertiesOnActor` or `updateMultipleCharacteristicsOnActor`.
  *
  * @param {RequiredCaseBuilder} add Case builder.
  */
-function writeFunnelCases(add) {
-    add(GROUPS.writeFunnel, "pcAllChars6e", "a STUN write above max does not persist a value above max");
-    add(GROUPS.writeFunnel, "pcAllChars6e", "the stored node matches the played node after a write");
-    add(GROUPS.writeFunnel, "pcAllChars6e", "a write the rules forbid keeps the old value");
-    add(GROUPS.writeFunnel, "pcAllChars6e", "a levels write moves max");
-    add(GROUPS.writeFunnel, "pcAllChars6e", "updateMultipleCharacteristicsOnActor writes two names in one update");
-    add(GROUPS.writeFunnel, "pcAllChars6e", "an update keyed with an uppercase label reaches the lowercase node");
-    add(GROUPS.writeFunnel, "pcAllChars6e", "a STR write recomputes PD in the same prepare cycle");
-    add(GROUPS.writeFunnel, "pcAllMovement6e", "a movement mode write persists and reads back");
+function writeAccessorCases(add) {
+    add(GROUPS.writeAccessor, "pcAllChars6e", "a STUN write above max does not persist a value above max");
+    add(GROUPS.writeAccessor, "pcAllChars6e", "the stored node matches the played node after a write");
+    add(GROUPS.writeAccessor, "pcAllChars6e", "a write the rules forbid keeps the old value");
+    add(GROUPS.writeAccessor, "pcAllChars6e", "a levels write moves max");
+    add(GROUPS.writeAccessor, "pcAllChars6e", "updateMultipleCharacteristicsOnActor writes two names in one update");
+    add(GROUPS.writeAccessor, "pcAllChars6e", "an update keyed with an uppercase label reaches the lowercase node");
+    add(GROUPS.writeAccessor, "pcAllChars6e", "a STR write recomputes PD in the same prepare cycle");
+    add(GROUPS.writeAccessor, "pcAllMovement6e", "a movement mode write persists and reads back");
 }
 
 /**
