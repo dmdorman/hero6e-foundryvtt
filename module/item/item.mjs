@@ -4727,7 +4727,7 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
             roll = `${rollValue}-`;
         } else if (skillData.XMLID === "PSYCHOLOGICALLIMITATION") {
             // Intensity is based on an EGO roll
-            const egoRoll = this.actor.getCharacteristic("ego")?.roll || 0;
+            const egoRoll = this.actor.getCharacteristic("ego").roll;
             const intensity = skillData.ADDER.find((adder) => adder.XMLID === "INTENSITY")?.OPTIONID;
             let intensityValue;
 
@@ -4820,9 +4820,6 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
             roll = `${rollValue}-`;
         } else if (skillData.XMLID === "DANGER_SENSE") {
             const level = parseInt(skillData.LEVELS || 0);
-            // if (skillData.LEVELS) {
-            //     console.warn(`unknown levels ${skillData.LEVELS} LEVEL for DANGER_SENSE`);
-            // }
 
             const perceptionItem = (this.actor?.items || []).find((power) => power.system.XMLID === "PERCEPTION");
             const perceptionRoll = parseInt(perceptionItem?.system.roll || 11);
@@ -8405,7 +8402,7 @@ export function getItem(id) {
 
 export async function doCharacteristicRollCheck(actor, characteristic, reasonText) {
     const charKey = characteristic.toLowerCase();
-    const successValue = actor?.getCharacteristic(charKey)?.roll || 8;
+    const successValue = actor.getCharacteristic(charKey).roll;
     const activationRoller = new HeroRoller().makeSuccessRoll(true, successValue, `Base ${charKey} roll`).addDice(3);
 
     let { succeeded, flavor } = await doSuccessRoll(
