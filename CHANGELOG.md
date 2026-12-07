@@ -1,8 +1,8 @@
 # Releases
 
-### Version 5.0.5 So Far... [Hero System 6e (Unofficial) v2](https://github.com/dmdorman/hero6e-foundryvtt)
+### Version 5.0.5 20261206 [Hero System 6e (Unofficial) v2](https://github.com/dmdorman/hero6e-foundryvtt)
 
-- Encumbrance active effect now works again [#4652](https://github.com/dmdorman/hero6e-foundryvtt/issues/4652)
+- Encumbrance active effect now works again. [#4652](https://github.com/dmdorman/hero6e-foundryvtt/issues/4652)
 - For GMs or players that experience slow world loading, their browser developer tool console logs now contain 3 expandable entries ("Loaded from the server", "Fetched as files", and "Where the time went"), when loading finishes, that could be useful in diagnosing slow internet connections and large world sizes/FoundryVTT assets. [#4828](https://github.com/dmdorman/hero6e-foundryvtt/issues/4828)
 
 ### Version 5.0.4 20261122
