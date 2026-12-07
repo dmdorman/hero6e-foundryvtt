@@ -15,7 +15,7 @@ npm-debug.log
 *.lock
 
 # Private stuff in the repo
-private
+private/
 
 # CSS files are generated from SCSS
 css/
