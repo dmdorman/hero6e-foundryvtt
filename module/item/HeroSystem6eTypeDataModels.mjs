@@ -1692,8 +1692,6 @@ export class HeroItemCharacteristic extends foundry.abstract.DataModel {
  * runtime. A `@property` tag on a class docblock declares nothing, so the stored fields ride on an
  * intersection. A real class field would shadow the value the DataModel writes, so none is declared.
  *
- * `characteristicMax` stays out until the campaign-maximum ruling lands.
- *
  * @typedef {HeroActorCharacteristic & { value: number, max: number }} HeroCharacteristicNode
  */
 
@@ -1702,7 +1700,6 @@ export class HeroActorCharacteristic extends foundry.abstract.DataModel {
         return {
             max: new HeroNumberField({ required: true, integer: true, initial: 0 }),
             value: new HeroNumberField({ required: true, integer: true, initial: 0 }),
-            characteristicMax: new HeroNumberField({ integer: true, nullable: true }),
         };
     }
 

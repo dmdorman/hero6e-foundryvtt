@@ -59,7 +59,6 @@ const ASSERTABLE_CHARACTERISTIC_PROPERTIES = new FrozenSet([
     "basePlusLevels",
     "levels",
     "realCost",
-    "characteristicMax",
     "roll",
 ]);
 

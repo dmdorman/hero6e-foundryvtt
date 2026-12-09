@@ -58,7 +58,6 @@ const EDITIONS = freezeDeep([
  */
 const GROUPS = freezeDeep({
     nodeProperties: "Node properties: base, levels, and basePlusLevels",
-    characteristicMax: "Node properties: characteristicMax",
     roll: "Node properties: roll",
     uploaded6e: "6e uploaded values and cost, one claim per name",
     oddPoints: "Odd point counts and item-granted points (5e COM)",
@@ -164,13 +163,6 @@ export const REQUIRED_FIXTURES = freezeDeep({
         blocks:
             "Hero Designer may refuse to export negative LEVELS for a 6e sheet. Say so and the suite hand-edits " +
             "the numbers on the 6e twin of that XML, so no sheet gets rebuilt.",
-    },
-    pcCampaignCap6e: {
-        title: "6e pc under a campaign characteristic maximum",
-        actorType: "pc",
-        edition: "6e",
-        unique: "One campaign rule caps STR and leaves DEX alone. The only case where the cap is not null.",
-        blocks: "Needs game.settings.set on the campaign rules point-limit tab before the upload.",
     },
     automaton6eUpload: {
         title: "the 6e automaton sheet, uploaded as an automaton",
@@ -328,7 +320,6 @@ export function buildRequiredCases() {
     };
 
     nodePropertyCases(add);
-    characteristicMaxCases(add);
     rollCases(add);
     uploaded6eCases(add);
     oddPointCases(add);
@@ -361,18 +352,6 @@ function nodePropertyCases(add) {
     }
 
     add(GROUPS.nodeProperties, "bare", "a characteristic nobody buys reports base, zero levels, and base plus levels");
-}
-
-/**
- * Add the campaign cap cases. The property is null everywhere today.
- *
- * @param {RequiredCaseBuilder} add Case builder.
- */
-function characteristicMaxCases(add) {
-    add(GROUPS.characteristicMax, "pcCampaignCap6e", "STR carries the campaign maximum");
-    add(GROUPS.characteristicMax, "pcCampaignCap6e", "DEX carries no maximum, so the property stays null");
-    add(GROUPS.characteristicMax, "pcEffects6e", "an effect on the max adds to the campaign maximum");
-    add(GROUPS.characteristicMax, "bare", "a bare actor has a null maximum for every name");
 }
 
 /**

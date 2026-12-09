@@ -56,7 +56,6 @@
         </div>
 
         <div class="item-column item-cost"
-            {{#if (and this.characteristicMax (gt this.basePlusLevels this.characteristicMax) )}}title="{{this.basePlusLevels}} exceeds Characteristic Maximum of {{this.characteristicMax}}. Costs double for excess."{{/if}}
             {{#if this.costTitle}}title="{{this.costTitle}}" {{/if}}
         >
             {{#unless (eq this.base null)}}
