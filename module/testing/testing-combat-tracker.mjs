@@ -1,5 +1,7 @@
 import { getAndSetGameSetting, SETTINGS_GROUPS } from "../settings/settings-helpers.mjs";
 import { messagesSince, setQuenchTimeout, snapshotMessages, waitUntil } from "./quench-helper.mjs";
+import { runInitiativeContest_TestingOnly } from "../combatTracker-single.mjs";
+import { resetDiceClass, Roll15On3Dice, Roll8On3Dice } from "../heroRoller/dice-testing-helper.mjs";
 import {
     getCharacteristicMaxFromActor,
     getStoredCharacteristicFromActor,
@@ -3197,5 +3199,150 @@ export function registerCombatTrackerFixValidationTests(quench) {
             });
         },
         { displayName: "HERO: Combat Tracker Fix Validation" },
+    );
+}
+
+export function registerCombatTrackerInitiativeContestTests(quench) {
+    quench.registerBatch(
+        `${game.system.id}.combat.tracker-initiative-contest`,
+        (context) => {
+            const { afterEach, before, beforeEach, describe, expect, it } = context;
+
+            describe("Hero System 6e Combat Tracker Initiative Contest", function () {
+                setQuenchTimeout(this, 20000);
+
+                const actorDocuments = [];
+                const combatDocuments = [];
+                const { makeActor, makeCombat, combatantFor } = makeHarness({ actorDocuments, combatDocuments });
+                let batchMessages;
+
+                before(async function () {
+                    batchMessages = snapshotMessages();
+                });
+
+                beforeEach(function () {
+                    resetDiceClass(Roll15On3Dice);
+                    resetDiceClass(Roll8On3Dice);
+                });
+
+                afterEach(async function () {
+                    for (const message of messagesSince(batchMessages)) {
+                        await message.delete();
+                    }
+                    for (const combatDoc of combatDocuments) {
+                        if (typeof combatDoc?.delete === "function") {
+                            const combatId = combatDoc.id;
+                            await combatDoc.delete();
+                            if (ui.combat?.viewed?.id === combatId) ui.combat.viewed = null;
+                        }
+                    }
+                    for (const actor of actorDocuments) {
+                        if (typeof actor?.delete === "function") await actor.delete();
+                    }
+                    actorDocuments.length = 0;
+                    combatDocuments.length = 0;
+                });
+
+                // DEX 20 answers 13- and DEX 10 answers 11-, so every expected margin below is
+                // read off those two targets
+                async function makeDuel(holderName, holderDex, opponentName, opponentDex, holderType = "pc") {
+                    const holderActor = await makeActor(holderName, { dex: holderDex, type: holderType });
+                    const opponentActor = await makeActor(opponentName, { dex: opponentDex });
+                    const combat = await makeCombat([holderActor, opponentActor]);
+                    return {
+                        holder: combatantFor(combat, holderActor),
+                        opponent: combatantFor(combat, opponentActor),
+                    };
+                }
+
+                // The contest writes one chat card; a second message means it rolled or reported twice
+                function contestCard(mark) {
+                    const created = messagesSince(mark);
+                    expect(created.length, "contest card count").to.equal(1);
+                    return created[0];
+                }
+
+                it("sends the side with the larger miss last", async function () {
+                    const { holder, opponent } = await makeDuel("Marksman", 20, "Everyman", 10);
+                    const mark = snapshotMessages();
+
+                    await runInitiativeContest_TestingOnly(
+                        holder,
+                        opponent,
+                        { holderChar: "dex", opponentChar: "dex" },
+                        { holder: Roll15On3Dice, opponent: Roll8On3Dice },
+                    );
+
+                    const message = contestCard(mark);
+                    expect(message.content, "holder line").to.include("DEX roll 13-, rolled 15 (missed by 2)");
+                    expect(message.content, "opponent line").to.include("DEX roll 11-, rolled 8 (made it by 3)");
+                    expect(message.content, "verdict").to.include("<b>Everyman</b> acts first");
+                });
+
+                it("calls equal margins simultaneous", async function () {
+                    const { holder, opponent } = await makeDuel("Even A", 20, "Even B", 20);
+                    const mark = snapshotMessages();
+
+                    await runInitiativeContest_TestingOnly(
+                        holder,
+                        opponent,
+                        { holderChar: "dex", opponentChar: "dex" },
+                        { holder: Roll15On3Dice, opponent: Roll15On3Dice },
+                    );
+
+                    expect(contestCard(mark).content, "verdict").to.include("The Actions occur <b>simultaneously</b>.");
+                });
+
+                it("sends a side with no legal roll last", async function () {
+                    const { holder, opponent } = await makeDuel("Sentinel", 20, "Passerby", 10, "automaton");
+                    const mark = snapshotMessages();
+
+                    await runInitiativeContest_TestingOnly(
+                        holder,
+                        opponent,
+                        { holderChar: "ego", opponentChar: "dex" },
+                        { holder: Roll15On3Dice, opponent: Roll8On3Dice },
+                    );
+
+                    const message = contestCard(mark);
+                    expect(message.content, "barred line").to.include(
+                        "EGO rolls are not allowed for this actor, so its Action acts last.",
+                    );
+                    expect(message.content, "hint").to.include("An actor with no legal roll cannot win the contest");
+                    expect(message.content, "verdict").to.include("<b>Passerby</b> acts first");
+                });
+
+                it("spends no dice on a side with no legal roll", async function () {
+                    const { holder, opponent } = await makeDuel("Quiet Sentinel", 20, "Listener", 10, "automaton");
+                    const mark = snapshotMessages();
+
+                    await runInitiativeContest_TestingOnly(
+                        holder,
+                        opponent,
+                        { holderChar: "ego", opponentChar: "dex" },
+                        { holder: Roll15On3Dice, opponent: Roll8On3Dice },
+                    );
+
+                    expect(contestCard(mark).rolls, "rolls on the card").to.have.lengthOf(1);
+                });
+
+                it("still rolls DEX for an actor barred from EGO", async function () {
+                    const { holder, opponent } = await makeDuel("Sentinel Dex", 20, "Slowpoke", 10, "automaton");
+                    const mark = snapshotMessages();
+
+                    await runInitiativeContest_TestingOnly(
+                        holder,
+                        opponent,
+                        { holderChar: "dex", opponentChar: "dex" },
+                        { holder: Roll8On3Dice, opponent: Roll15On3Dice },
+                    );
+
+                    const message = contestCard(mark);
+                    expect(message.content, "automaton DEX line").to.include("DEX roll 13-, rolled 8 (made it by 5)");
+                    expect(message.content, "verdict").to.include("<b>Sentinel Dex</b> acts first");
+                });
+            });
+        },
+        { displayName: "HERO: Combat Tracker Initiative Contest" },
     );
 }

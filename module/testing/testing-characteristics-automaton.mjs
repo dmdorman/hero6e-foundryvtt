@@ -561,7 +561,12 @@ const FIXTURES = freezeDeep([
         ],
         hasMovementModes: ["RUNNING", "SWIMMING", "LEAPING"],
         doesNotHaveMovementModes: ["FLIGHT"],
-        values: {},
+        values: {
+            // An Automaton may not make an EGO roll. That bar is what keeps it out of an EGO contest.
+            EGO: { roll: null },
+            // The bar covers EGO alone, so a DEX contest still judges an Automaton.
+            DEX: { roll: 11 },
+        },
         totals: {},
     },
     {
@@ -572,7 +577,12 @@ const FIXTURES = freezeDeep([
         doesNotHaveCharacteristics: ["STUN", "DEF"],
         hasMovementModes: [],
         doesNotHaveMovementModes: [],
-        values: {},
+        values: {
+            // An Automaton may not make an EGO roll. That bar is what keeps it out of an EGO contest.
+            EGO: { roll: null },
+            // The bar covers EGO alone, so a DEX contest still judges an Automaton.
+            DEX: { roll: 11 },
+        },
         totals: {},
     },
     {
@@ -583,7 +593,12 @@ const FIXTURES = freezeDeep([
         doesNotHaveCharacteristics: ["STUN", "DEF"],
         hasMovementModes: [],
         doesNotHaveMovementModes: [],
-        values: {},
+        values: {
+            // An Automaton may not make an EGO roll. That bar is what keeps it out of an EGO contest.
+            EGO: { roll: null },
+            // The bar covers EGO alone, so a DEX contest still judges an Automaton.
+            DEX: { roll: 11 },
+        },
         totals: {},
     },
     {
@@ -596,7 +611,12 @@ const FIXTURES = freezeDeep([
         doesNotHaveCharacteristics: ["STUN", "DEF"],
         hasMovementModes: [],
         doesNotHaveMovementModes: [],
-        values: {},
+        values: {
+            // An Automaton may not make an EGO roll. That bar is what keeps it out of an EGO contest.
+            EGO: { roll: null },
+            // The bar covers EGO alone, so a DEX contest still judges an Automaton.
+            DEX: { roll: 11 },
+        },
         totals: {},
     },
     {
@@ -642,6 +662,10 @@ const FIXTURES = freezeDeep([
         doesNotHaveMovementModes: ["FLIGHT"],
         values: {
             BODY: { value: 10 },
+            // An Automaton may not make an EGO roll. That bar is what keeps it out of an EGO contest.
+            EGO: { roll: null },
+            // The bar covers EGO alone, so a DEX contest still judges an Automaton.
+            DEX: { roll: 11 },
             RUNNING: { value: 6 },
             SWIMMING: { value: 2 },
             LEAPING: { value: 2 },
@@ -691,6 +715,10 @@ const FIXTURES = freezeDeep([
         doesNotHaveMovementModes: ["FLIGHT"],
         values: {
             BODY: { value: 10 },
+            // An Automaton may not make an EGO roll. That bar is what keeps it out of an EGO contest.
+            EGO: { roll: null },
+            // The bar covers EGO alone, so a DEX contest still judges an Automaton.
+            DEX: { roll: 11 },
             RUNNING: { value: 12 },
             SWIMMING: { value: 4 },
             LEAPING: { value: 4 },

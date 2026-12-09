@@ -4,6 +4,7 @@ import { HeroSystem6eActorActiveEffects } from "./actor/actor-active-effects.mjs
 import { overrideCanAct } from "./settings/settings-helpers.mjs";
 import { activeSingleTrackerCombatFor, isQuenchTestRunning } from "./utility/util.mjs";
 import { HeroAppMixin, HeroDialogV2 } from "./applications/api/hero-app-mixin.mjs";
+import { HeroRoll, HeroRoller } from "./heroRoller/dice.mjs";
 
 const { CombatTracker } = foundry.applications.sidebar.tabs;
 
@@ -23,7 +24,7 @@ export class HeroSystem6eCombatTrackerSingle extends HeroAppMixin(CombatTracker)
 
     static {
         Hooks.on("renderCombatTracker", decorateTrackerRender);
-        Hooks.on("renderChatMessageHTML", wireTimingContestButton);
+        Hooks.on("renderChatMessageHTML", wireInitiativeContestButton);
         Hooks.on("createActiveEffect", routeBareStatusToggle);
         Hooks.on("createActiveEffect", cancelDelayedOnIncapacity);
         Hooks.on("createActiveEffect", stampKnockoutMoment);
@@ -1926,8 +1927,8 @@ export class HeroSystem6eCombatTrackerSingle extends HeroAppMixin(CombatTracker)
             combatant,
             `${actor.name} uses their Held Action in ${combat.currentPhaseLabel}.
             <div class="card-buttons">
-                <button type="button" class="hero-timing-contest" data-combat-id="${combat.id}" data-combatant-id="${combatant.id}">
-                    <i class="fa-solid fa-stopwatch"></i> Timing contest vs the current actor
+                <button type="button" class="hero-initiative-contest" data-combat-id="${combat.id}" data-combatant-id="${combatant.id}">
+                    <i class="fa-solid fa-stopwatch"></i> Initiative contest vs the current actor
                 </button>
             </div>
             <p class="hint">Only if the Actions collide: defensive (abortable-to) Actions simply go first — no roll needed.</p>`,
@@ -2369,25 +2370,25 @@ function injectLrControls(app, element) {
 }
 
 /**
- * Timing-contest button on Held Action use cards: simultaneous Actions
+ * Initiative-contest button on Held Action use cards: simultaneous Actions
  * are resolved by opposed characteristic rolls.
  */
-function wireTimingContestButton(_message, html) {
-    const button = html?.querySelector?.("button.hero-timing-contest");
+function wireInitiativeContestButton(_message, html) {
+    const button = html?.querySelector?.("button.hero-initiative-contest");
     if (!button || button.dataset.heroContestWired) return;
     button.dataset.heroContestWired = "true";
-    button.addEventListener("click", () => onTimingContest(button));
+    button.addEventListener("click", () => onInitiativeContest(button));
 }
 
 /**
- * Opposed timing contest for a simultaneous Held Action: the holder
+ * Opposed initiative contest for a simultaneous Held Action: the holder
  * contests the CURRENT combat actor — the one whose Action the
  * held interrupt collides with. Both sides make their characteristic roll
  * (DEX, or EGO for Mental Powers); the larger success margin acts first and
  * equal margins are simultaneous.
  * @param {HTMLButtonElement} button - The card button carrying combat/combatant ids
  */
-async function onTimingContest(button) {
+async function onInitiativeContest(button) {
     const combat = game.combats.get(button.dataset.combatId);
     const holder = combat?.combatants.get(button.dataset.combatantId);
     if (!combat || !holder?.actor) {
@@ -2400,7 +2401,7 @@ async function onTimingContest(button) {
     const opponent = combat.combatant;
     if (!opponent?.actor || opponent.id === holder.id) {
         return void ui.notifications.warn(
-            `No opposing current actor to contest — the timing contest applies when a Held Action collides with another combatant's Action.`,
+            `No opposing current actor to contest — the initiative contest applies when a Held Action collides with another combatant's Action.`,
         );
     }
 
@@ -2420,7 +2421,7 @@ async function onTimingContest(button) {
         </fieldset>`;
 
     const choice = await HeroDialogV2.wait({
-        window: { title: `Timing Contest — ${holder.name} vs ${opponent.name}` },
+        window: { title: `Initiative Contest — ${holder.name} vs ${opponent.name}` },
         content,
         buttons: [
             {
@@ -2436,21 +2437,49 @@ async function onTimingContest(button) {
         ],
         rejectClose: false,
     });
-    if (!choice || choice === "cancel") return;
 
-    const rollSide = async (combatant, key) => {
-        const characteristic = combatant.actor.getCharacteristic(key);
-        const target = characteristic?.roll ?? Math.round(9 + (characteristic?.value ?? 10) / 5);
-        const roll = await new foundry.dice.Roll("3d6").evaluate();
-        return { combatant, key, target, roll, margin: target - roll.total };
+    if (!choice || choice === "cancel") {
+        return;
+    }
+
+    return runInitiativeContestInternal(holder, opponent, choice, { holder: HeroRoll, opponent: HeroRoll });
+}
+
+/**
+ * Rolls both sides of a resolved initiative contest and writes the verdict card.
+ *
+ * @param {object} holder Combatant whose held Action opened the contest.
+ * @param {object} opponent Combatant acting now.
+ * @param {{holderChar: string, opponentChar: string}} choice Characteristic keys chosen on the dialog.
+ * @param {{holder: typeof HeroRoll, opponent: typeof HeroRoll}} rollClasses Roll class each side rolls with.
+ *   A test passes `RollMock` subclasses from `heroRoller/dice-testing-helper.mjs` to fix the dice.
+ */
+async function runInitiativeContestInternal(holder, opponent, choice, rollClasses) {
+    const { escapeHTML } = foundry.utils;
+    const rollSide = async (combatant, key, rollClass) => {
+        const target = combatant.actor.getCharacteristic(key).roll;
+        if (target === null) {
+            // The actor may not make this roll, so it earns no margin. Last is its only outcome.
+            return { combatant, key, target: null, rolled: null, dice: [], margin: Number.NEGATIVE_INFINITY };
+        }
+
+        const heroRoller = new HeroRoller({}, rollClass).makeBasicRoll().addDice(3, `${key.toUpperCase()} contest`);
+        await heroRoller.roll();
+
+        const rolled = heroRoller.getBasicTotal();
+        return { combatant, key, target, rolled, dice: heroRoller.rawRolls(), margin: target - rolled };
     };
-    const holderSide = await rollSide(holder, choice.holderChar);
-    const opponentSide = await rollSide(opponent, choice.opponentChar);
+    const holderSide = await rollSide(holder, choice.holderChar, rollClasses.holder);
+    const opponentSide = await rollSide(opponent, choice.opponentChar, rollClasses.opponent);
+    const noRollHint =
+        holderSide.rolled === null || opponentSide.rolled === null
+            ? `<p class="hint">An actor with no legal roll cannot win the contest, so its Action acts last.</p>`
+            : ``;
 
     const line = (side) =>
-        `${escapeHTML(side.combatant.name)}: ${side.key.toUpperCase()} roll ${side.target}-, rolled ${side.roll.total} (${
-            side.margin >= 0 ? `made it by ${side.margin}` : `missed by ${-side.margin}`
-        })`;
+        side.rolled === null
+            ? `${escapeHTML(side.combatant.name)}: ${side.key.toUpperCase()} rolls are not allowed for this actor, so its Action acts last.`
+            : `${escapeHTML(side.combatant.name)}: ${side.key.toUpperCase()} roll ${side.target}-, rolled ${side.rolled} (${side.margin >= 0 ? `made it by ${side.margin}` : `missed by ${-side.margin}`})`;
     const verdict =
         holderSide.margin === opponentSide.margin
             ? `The Actions occur <b>simultaneously</b>.`
@@ -2459,13 +2488,26 @@ async function onTimingContest(button) {
               )}</b> acts first.`;
     await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ actor: holder.actor }),
-        rolls: [holderSide.roll, opponentSide.roll].map((r) => r.toJSON()),
-        content: `<p><b>Timing contest</b></p>
+        rolls: [holderSide, opponentSide].flatMap((side) => side.dice),
+        content: `<p><b>Initiative contest</b></p>
                 <p>${line(holderSide)}</p>
                 <p>${line(opponentSide)}</p>
                 <p>${verdict}</p>
+                ${noRollHint}
                 <p class="hint">The roll-off loser cannot then Abort.</p>`,
     });
+}
+
+/**
+ * Test entry point for a resolved initiative contest, with the roll class supplied.
+ *
+ * @param {object} holder
+ * @param {object} opponent
+ * @param {{holderChar: string, opponentChar: string}} choice
+ * @param {{holder: typeof HeroRoll, opponent: typeof HeroRoll}} rollClasses
+ */
+export async function runInitiativeContest_TestingOnly(holder, opponent, choice, rollClasses) {
+    return runInitiativeContestInternal(holder, opponent, choice, rollClasses);
 }
 
 /**
