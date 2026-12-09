@@ -2369,6 +2369,43 @@ function injectLrControls(app, element) {
         });
 }
 
+const CONTEST_CHARACTERISTICS = Object.freeze(["dex", "ego"]);
+
+/**
+ * The roll-under target one characteristic offers in a contest.
+ *
+ * @param {HeroSystem6eActor} [actor] Actor to read. Omit it when the caller has no actor.
+ * @param {string} key Characteristic key. Any case.
+ *
+ * @returns {number|null} The target, or null when no roll is legal for this actor.
+ */
+function contestTarget(actor, key) {
+    return actor?.getCharacteristic(key)?.roll ?? null;
+}
+
+/**
+ * The characteristics one actor may contest with, and the one to preselect.
+ *
+ * A characteristic the actor may not roll is left out of the list, so the dialog cannot
+ * offer a choice the roll would answer with "acts last". An Automaton is the standing
+ * case: it has EGO, and its EGO roll is barred.
+ *
+ * @param {HeroSystem6eActor} actor Actor choosing a characteristic.
+ *
+ * @returns {{keys: string[], preferred: string|null}} Rollable keys, and the actor's own
+ *   initiative characteristic when it is one of them.
+ */
+function contestChoices(actor) {
+    const keys = CONTEST_CHARACTERISTICS.filter((key) => contestTarget(actor, key) !== null);
+    const ownKey = actor.system?.initiativeCharacteristic ?? "dex";
+
+    if (keys.includes(ownKey)) {
+        return { keys, preferred: ownKey };
+    }
+
+    return { keys, preferred: keys[0] ?? null };
+}
+
 /**
  * Initiative-contest button on Held Action use cards: simultaneous Actions
  * are resolved by opposed characteristic rolls.
@@ -2405,17 +2442,35 @@ async function onInitiativeContest(button) {
         );
     }
 
+    const holderChoices = contestChoices(holder.actor);
+    const opponentChoices = contestChoices(opponent.actor);
+
+    if (!holderChoices.preferred || !opponentChoices.preferred) {
+        const stuckName = holderChoices.preferred ? opponent.name : holder.name;
+        return void ui.notifications.warn(
+            `${stuckName} may make no DEX or EGO roll, so their Action acts last — no contest is needed.`,
+        );
+    }
+
     const { escapeHTML } = foundry.utils;
-    const charOptions = ["dex", "ego"].map((key) => `<option value="${key}">${key.toUpperCase()}</option>`).join("");
+
+    const optionTags = (choices) =>
+        choices.keys
+            .map((key) => {
+                const selected = key === choices.preferred ? ` selected` : ``;
+                return `<option value="${key}"${selected}>${key.toUpperCase()}</option>`;
+            })
+            .join("");
+
     const content = `<fieldset>
             <legend>Simultaneous Actions — vs ${escapeHTML(opponent.name)}</legend>
             <div class="form-group">
                 <label>${escapeHTML(holder.name)} rolls</label>
-                <select name="holder-char">${charOptions}</select>
+                <select name="holder-char">${optionTags(holderChoices)}</select>
             </div>
             <div class="form-group">
                 <label>${escapeHTML(opponent.name)} rolls</label>
-                <select name="opponent-char">${charOptions}</select>
+                <select name="opponent-char">${optionTags(opponentChoices)}</select>
             </div>
             <p class="hint">Mental Powers contest EGO instead of DEX.</p>
         </fieldset>`;
@@ -2457,7 +2512,7 @@ async function onInitiativeContest(button) {
 async function runInitiativeContestInternal(holder, opponent, choice, rollClasses) {
     const { escapeHTML } = foundry.utils;
     const rollSide = async (combatant, key, rollClass) => {
-        const target = combatant.actor.getCharacteristic(key).roll;
+        const target = contestTarget(combatant.actor, key);
         if (target === null) {
             // The actor may not make this roll, so it earns no margin. Last is its only outcome.
             return { combatant, key, target: null, rolled: null, dice: [], margin: Number.NEGATIVE_INFINITY };
