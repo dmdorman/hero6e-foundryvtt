@@ -55,9 +55,7 @@
             {{/if}}
         </div>
 
-        <div class="item-column item-cost"
-            {{#if this.costTitle}}title="{{this.costTitle}}" {{/if}}
-        >
+        <div class="item-column item-cost">
             {{#unless (eq this.base null)}}
                 {{this.realCost}}
             {{/unless}}
