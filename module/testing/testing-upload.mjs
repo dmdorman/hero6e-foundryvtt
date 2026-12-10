@@ -11716,7 +11716,7 @@ export function registerUploadTests(quench) {
                         });
 
                         it("figured DEX", function () {
-                            // No movement entry carries a figured behaviour, so the characteristics door answers this.
+                            // No movement entry carries a figured behaviour, so the characteristics getter answers this.
                             const _characteristicInfo = getCharacteristicInfoArrayForActor(actor);
                             assert.equal(
                                 _characteristicInfo

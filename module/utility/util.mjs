@@ -215,7 +215,7 @@ export function isCharacteristicBaseInfoForActor(actor) {
 /**
  * Builds the predicate that asks whether an actor type may use a movement power.
  *
- * The answer is permission, not possession: a pc who bought nothing may still fly. Two doors fail here,
+ * The answer is permission, not possession: a pc who bought nothing may still fly. Two accessors fail here,
  * measured 2026-11-24 on all seven actor types and both editions:
  *
  * - `hasCharacteristic` answers only RUNNING, SWIMMING, and LEAPING, because only those three have an
@@ -224,7 +224,7 @@ export function isCharacteristicBaseInfoForActor(actor) {
  *   the config entry forbids. On a world 5e pc it reported EXTRADIMENSIONALMOVEMENT, which
  *   CONFIG forbids for that type.
  *
- * So the door answers where it can, and the config entry answers for the labels with no node. The
+ * So the accessor answers where it can, and the config entry answers for the labels with no node. The
  * `hasCharacteristic` term is redundant today — a node exists only where config already permits — and
  * it is the half that survives when movement gains real storage and the fallback clause goes.
  *
@@ -260,7 +260,7 @@ export function getCharacteristicInfoArrayForActor(actor) {
  * Lists the movement modes this actor type may use, in config declaration order.
  *
  * The answer is permission, not possession: a pc who bought nothing may still fly. See
- * isMovementBaseInfoForActor for why neither characteristic door answers this family alone.
+ * isMovementBaseInfoForActor for why neither characteristic accessor answers this family alone.
  *
  * Returns an empty list for actor types that move none: base2, computer, and ai.
  *

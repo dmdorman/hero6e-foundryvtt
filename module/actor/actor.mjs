@@ -709,13 +709,13 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     /**
      * Retrieves a characteristic node by name from the system characteristics storage layer.
      *
-     * WARNING: This is a method reflecting the old way of doing things. It is being created to funnel all characteristics access away from
+     * WARNING: This is a method reflecting the old way of doing things. It exists to route all characteristic access away from
      * direct property access. This will be turned into a more expensive function. As well, the concepts of value, max, etc may well go away
      * when characteristics are items.
      *
      * @param {string} characteristicName - Target property layout key. Doesn't matter what case it is as it's always converted to lower case.
      *
-     * @returns {object|undefined} The underlying characteristic node structure
+     * @returns {import("../item/HeroSystem6eTypeDataModels.mjs").HeroCharacteristicNode|undefined} The characteristic node.
      */
     getCharacteristic(characteristicName) {
         return this.system.characteristics[characteristicName.toLowerCase()];
@@ -726,7 +726,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
      *
      * Retrieves a movement characteristic node by name from the system characteristics storage layer.
      *
-     * WARNING: This is a method reflecting the old way of doing things. It is being created to funnel all characteristics access away from
+     * WARNING: This is a method reflecting the old way of doing things. It exists to route all characteristic access away from
      * direct property access. This will be turned into a more expensive function. As well, the concepts of value, max, etc may well go away
      * when characteristics are items.
      *
@@ -739,7 +739,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     }
 
     /**
-     * WARNING: This is a method reflecting the old way of doing things. It is being created to funnel all characteristics access away from
+     * WARNING: This is a method reflecting the old way of doing things. It exists to route all characteristic access away from
      *          direct property access. This will be turned into a more expensive function. As well, the concepts of value, max, etc may well go away
      *          when characteristics are items.
      *

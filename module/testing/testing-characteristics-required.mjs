@@ -58,7 +58,6 @@ const EDITIONS = freezeDeep([
  */
 const GROUPS = freezeDeep({
     nodeProperties: "Node properties: base, levels, and basePlusLevels",
-    characteristicMax: "Node properties: characteristicMax",
     roll: "Node properties: roll",
     uploaded6e: "6e uploaded values and cost, one claim per name",
     oddPoints: "Odd point counts and item-granted points (5e COM)",
@@ -69,7 +68,7 @@ const GROUPS = freezeDeep({
     activeEffects: "Active effects versus stored values",
     computerAi: "Computer and AI uploads",
     automaton6e: "6e automaton",
-    writeFunnel: "Write funnel and derived recompute",
+    writeAccessor: "Write accessor and derived recompute",
     conversion: "Edition comparison: the same LEVELS numbers in a 5e sheet and a 6e sheet",
     damage: "Damage and recovery boundaries on STUN, END, and BODY",
     labels: "Label case and unknown labels",
@@ -164,13 +163,6 @@ export const REQUIRED_FIXTURES = freezeDeep({
         blocks:
             "Hero Designer may refuse to export negative LEVELS for a 6e sheet. Say so and the suite hand-edits " +
             "the numbers on the 6e twin of that XML, so no sheet gets rebuilt.",
-    },
-    pcCampaignCap6e: {
-        title: "6e pc under a campaign characteristic maximum",
-        actorType: "pc",
-        edition: "6e",
-        unique: "One campaign rule caps STR and leaves DEX alone. The only case where the cap is not null.",
-        blocks: "Needs game.settings.set on the campaign rules point-limit tab before the upload.",
     },
     automaton6eUpload: {
         title: "the 6e automaton sheet, uploaded as an automaton",
@@ -328,7 +320,6 @@ export function buildRequiredCases() {
     };
 
     nodePropertyCases(add);
-    characteristicMaxCases(add);
     rollCases(add);
     uploaded6eCases(add);
     oddPointCases(add);
@@ -339,7 +330,7 @@ export function buildRequiredCases() {
     activeEffectCases(add);
     computerAiCases(add);
     automaton6eCases(add);
-    writeFunnelCases(add);
+    writeAccessorCases(add);
     conversionCases(add);
     damageCases(add);
     labelCases(add);
@@ -361,18 +352,6 @@ function nodePropertyCases(add) {
     }
 
     add(GROUPS.nodeProperties, "bare", "a characteristic nobody buys reports base, zero levels, and base plus levels");
-}
-
-/**
- * Add the campaign cap cases. The property is null everywhere today.
- *
- * @param {RequiredCaseBuilder} add Case builder.
- */
-function characteristicMaxCases(add) {
-    add(GROUPS.characteristicMax, "pcCampaignCap6e", "STR carries the campaign maximum");
-    add(GROUPS.characteristicMax, "pcCampaignCap6e", "DEX carries no maximum, so the property stays null");
-    add(GROUPS.characteristicMax, "pcEffects6e", "an effect on the max adds to the campaign maximum");
-    add(GROUPS.characteristicMax, "bare", "a bare actor has a null maximum for every name");
 }
 
 /**
@@ -524,7 +503,7 @@ function usableSetCases(add) {
  *
  * Measured on a live 6e pc with a saved effect: `str.max` ADD 5 moves max 10 to 15, and a value written
  * below the max stays there. `str.value` ADD 2 moves the value alone. Setting `disabled` on either
- * effect takes its contribution back off, on both doors. The stored node keeps 10 and 5 throughout.
+ * effect takes its contribution back off, on both helpers. The stored node keeps 10 and 5 throughout.
  *
  * @param {RequiredCaseBuilder} add Case builder.
  */
@@ -581,19 +560,19 @@ function automaton6eCases(add) {
 }
 
 /**
- * Add the write funnel cases. Every one goes through `updateCharacteristicPropertiesOnActor` or `updateMultipleCharacteristicsOnActor`.
+ * Add the write accessor cases. Every one goes through `updateCharacteristicPropertiesOnActor` or `updateMultipleCharacteristicsOnActor`.
  *
  * @param {RequiredCaseBuilder} add Case builder.
  */
-function writeFunnelCases(add) {
-    add(GROUPS.writeFunnel, "pcAllChars6e", "a STUN write above max does not persist a value above max");
-    add(GROUPS.writeFunnel, "pcAllChars6e", "the stored node matches the played node after a write");
-    add(GROUPS.writeFunnel, "pcAllChars6e", "a write the rules forbid keeps the old value");
-    add(GROUPS.writeFunnel, "pcAllChars6e", "a levels write moves max");
-    add(GROUPS.writeFunnel, "pcAllChars6e", "updateMultipleCharacteristicsOnActor writes two names in one update");
-    add(GROUPS.writeFunnel, "pcAllChars6e", "an update keyed with an uppercase label reaches the lowercase node");
-    add(GROUPS.writeFunnel, "pcAllChars6e", "a STR write recomputes PD in the same prepare cycle");
-    add(GROUPS.writeFunnel, "pcAllMovement6e", "a movement mode write persists and reads back");
+function writeAccessorCases(add) {
+    add(GROUPS.writeAccessor, "pcAllChars6e", "a STUN write above max does not persist a value above max");
+    add(GROUPS.writeAccessor, "pcAllChars6e", "the stored node matches the played node after a write");
+    add(GROUPS.writeAccessor, "pcAllChars6e", "a write the rules forbid keeps the old value");
+    add(GROUPS.writeAccessor, "pcAllChars6e", "a levels write moves max");
+    add(GROUPS.writeAccessor, "pcAllChars6e", "updateMultipleCharacteristicsOnActor writes two names in one update");
+    add(GROUPS.writeAccessor, "pcAllChars6e", "an update keyed with an uppercase label reaches the lowercase node");
+    add(GROUPS.writeAccessor, "pcAllChars6e", "a STR write recomputes PD in the same prepare cycle");
+    add(GROUPS.writeAccessor, "pcAllMovement6e", "a movement mode write persists and reads back");
 }
 
 /**

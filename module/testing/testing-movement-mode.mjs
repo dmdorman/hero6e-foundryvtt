@@ -976,8 +976,6 @@ export function registerMovementModeTests(quench) {
 
                 describe("No movement action", function () {
                     const noneAction = () => CONFIG.Token.movement.actions[MOVEMENT_NONE_ACTION];
-                    // `ownedMovementKeys` reads a value through the actor characteristic funnel, so the stub
-                    // needs `getMovementCharacteristic` next to the characteristic nodes.
                     const mover = {
                         system: { characteristics: { running: { value: 6 } } },
 
