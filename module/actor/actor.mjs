@@ -43,6 +43,21 @@ const { renderTemplate } = foundry.applications.handlebars;
 const { Actor } = foundry.documents;
 
 /**
+ * Movement modes the encumbrance penalty reduces.
+ *
+ * @type {ReadonlyArray<string>}
+ */
+const ENCUMBERED_MOVEMENT_KEYS = Object.freeze([
+    "running",
+    "swimming",
+    "leaping",
+    "flight",
+    "swinging",
+    "teleportation",
+    "tunneling",
+]);
+
+/**
  * Extend the base Actor entity by defining a custom roll data structure which is ideal for the Simple system.
  * @extends {Actor}
  */
@@ -2180,7 +2195,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         const carriedMassKg = this.encumbrance.mass;
 
         // Is actor encumbered?
-        let dcvDex = 0;
+        let dcvAndDexRollPenalty = 0;
         // Both sides are kilograms: `encumbrance.mass` is carried mass, `liftKg` is capacity.
         // A 5e actor below STR -25 lifts 0 kg, so answer 100 when it carries anything. Dividing by zero
         // would answer Infinity and roundFavorPlayerTowardsZero turns Infinity into NaN.
@@ -2194,48 +2209,51 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             return;
         }
         if (maxStrengthPct >= 90) {
-            dcvDex = -5;
+            dcvAndDexRollPenalty = -5;
         } else if (maxStrengthPct >= 75) {
-            dcvDex = -4;
+            dcvAndDexRollPenalty = -4;
         } else if (maxStrengthPct >= 50) {
-            dcvDex = -3;
+            dcvAndDexRollPenalty = -3;
         } else if (maxStrengthPct >= 25) {
-            dcvDex = -2;
+            dcvAndDexRollPenalty = -2;
         } else if (maxStrengthPct >= 10) {
-            dcvDex = -1;
+            dcvAndDexRollPenalty = -1;
         }
 
         // Penalty Skill Levels for encumbrance
         for (const pslEncumbrance of this.items.filter(
             (item) => item.pslPenaltyType === CONFIG.HERO.PENALTY_SKILL_LEVELS_TYPES.encumbrance && item.isActive,
         )) {
-            dcvDex = Math.min(0, dcvDex + parseInt(pslEncumbrance.system.LEVELS));
+            dcvAndDexRollPenalty = Math.min(0, dcvAndDexRollPenalty + parseInt(pslEncumbrance.system.LEVELS));
         }
 
-        // Movement
-        let move = 0;
-        switch (dcvDex) {
+        // Movement, stated in metres. A 5e actor stores its movement in inches, so the value converts to
+        // system units below. Every entry is even, so the halving is exact and needs no rounding rule.
+        let movePenaltyMeters = 0;
+        switch (dcvAndDexRollPenalty) {
             case 0:
             // intentional fallthrough
             case -1:
-                move = 0;
+                movePenaltyMeters = 0;
                 break;
             case -2:
-                move = -2;
+                movePenaltyMeters = -2;
                 break;
             case -3:
-                move = -4;
+                movePenaltyMeters = -4;
                 break;
             case -4:
-                move = -8;
+                movePenaltyMeters = -8;
                 break;
             case -5:
-                move = -16;
+                movePenaltyMeters = -16;
                 break;
             default:
-                console.error(`${this.name} has an unexpected dcvDex of ${dcvDex}`);
+                console.error(`${this.name} has an unexpected dcvDex of ${dcvAndDexRollPenalty}`);
                 break;
         }
+
+        const move = convertMetersToSystemUnits(movePenaltyMeters, this.is5e);
 
         const name = `Encumbered ${maxStrengthPct}%`;
         const prevActiveEffects = this.effects.filter((o) => o.flags?.[game.system.id]?.encumbrance);
@@ -2246,7 +2264,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             await prevActiveEffects[a].delete();
         }
         const prevActiveEffect = prevActiveEffects?.[0];
-        if (dcvDex < 0 && prevActiveEffect?.flags?.[game.system.id]?.dcvDex != dcvDex) {
+        if (dcvAndDexRollPenalty < 0 && prevActiveEffect?.flags?.[game.system.id]?.dcvDex != dcvAndDexRollPenalty) {
             let activeEffect = {
                 name: name,
                 id: "encumbered",
@@ -2255,63 +2273,33 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
                 origin: this.uuid,
                 flags: {
-                    [game.system.id]: { dcvDex: dcvDex, encumbrance: true },
+                    [game.system.id]: { dcvDex: dcvAndDexRollPenalty, encumbrance: true },
                 },
             };
             const changes = [
                 {
                     key: "system.characteristics.dcv.max",
-                    value: dcvDex,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-
-                // PH: FIXME: This is missing a number of forms of movements (and how would extra dimensional movement work anyways?).
-                //            Additionally, movement and characteristics is wrong for most of these types of movement.
-                // PH: FIXME: This is missing a modifier to DEX rolls
-                {
-                    key: "system.characteristics.running.max",
-                    value: move,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-                {
-                    key: "system.characteristics.swimming.max",
-                    value: move,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-                {
-                    key: "system.characteristics.leaping.max",
-                    value: move,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-                {
-                    key: "system.characteristics.flight.max",
-                    value: move,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-                {
-                    key: "system.characteristics.swinging.max",
-                    value: move,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-                {
-                    key: "system.characteristics.teleportation.max",
-                    value: move,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-                {
-                    key: "system.characteristics.tunneling.max",
-                    value: move,
+                    value: dcvAndDexRollPenalty,
                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
                     priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                 },
             ];
+
+            // Some penalties have no movement penalty.
+            // PH: FIXME: This is missing a number of forms of movements (and how would extra dimensional movement work anyways?).
+            //            Additionally, movement and characteristics is wrong for most of these types of movement.
+            // PH: FIXME: This is missing a modifier to DEX rolls
+            if (move !== 0) {
+                const movementChanges = ENCUMBERED_MOVEMENT_KEYS.map((movementKey) => ({
+                    key: `system.characteristics.${movementKey}.max`,
+                    value: move,
+                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
+                }));
+
+                changes.push(...movementChanges);
+            }
+
             activeEffect = foundry.utils.mergeObject(activeEffect, {
                 "system.changes": changes,
             });
@@ -2339,7 +2327,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             return;
         }
 
-        if (dcvDex === 0 && prevActiveEffect) {
+        if (dcvAndDexRollPenalty === 0 && prevActiveEffect) {
             await prevActiveEffect.delete();
         } else if (prevActiveEffect && prevActiveEffect.name !== name) {
             await prevActiveEffect.update({ name: name });
