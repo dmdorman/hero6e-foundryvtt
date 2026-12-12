@@ -3,35 +3,6 @@ import { HeroSystem6eItemPower } from "../item/HeroSystem6eTypeDataModels.mjs";
 import { createQuenchActor, deleteQuenchActor, findLabelPairingFaults, waitUntil } from "./quench-helper.mjs";
 import { getAndSetGameSetting } from "../settings/settings-helpers.mjs";
 
-/**
- * Item sheet tests: the cells the sheet renders, which of them a player may edit, and whether an edit
- * reaches the document.
- *
- * One field is covered today, LEVELS. The file is not named for it, because the sheet holds dozens of
- * cells and every one of them answers the same three questions. Add a `describe` block per cell.
- *
- * Fixtures are Hero Designer markup, copied verbatim below, never assembled attributes. A hand-built
- * element tests the importer against attributes no export produces, and it hides which attribute
- * carries the rule under test. Provenance names the export each element came from. Equipment breaks that
- * rule: no export here carries an EQUIPMENT element with a WEIGHT attribute.
- *
- * Each case drives the real sheet rather than a rendered template string. The sheet owns three things a
- * string cannot show: the context it hands its partials, the delegated change listener that persists
- * every input, and the writer that listener selects. A markup-only test misses two of those.
- *
- * Assert `disabled` before you dispatch anything. A disabled input takes no typing and raises no change
- * event of its own, so a scripted write succeeds through a locked cell. Skip that assertion and the
- * suite goes green on a field no player can reach.
- *
- * The rule under test: the LEVELS cell is a purchase the player owns, except on a power that records
- * that defense in level fields of its own — PDLEVELS, EDLEVELS, MDLEVELS, FDLEVELS and POWDLEVELS, five
- * on Damage Reduction and fewer on the rest. There LEVELS is the total, and it is the only number
- * `cost()` reads, so `HeroSystem6eItemPower.levelsTotalPurchasedDefenses` reports the case and the sheet locks
- * the cell and says why. The check is presence, not value: an unpurchased defense exports as 0, so a
- * truth test would unlock the one cell cost ignores.
- *
- */
-
 // The sheet's change listener writes through `item.update`, which settles asynchronously.
 const WRITE_SETTLE_MS = 2000;
 
@@ -97,6 +68,22 @@ async function createFixtureItem(actor, xml) {
     }
 
     return item;
+}
+
+/**
+ * One templated piece of carried equipment.
+ *
+ * @param {object} options What the piece carries.
+ * @param {string} options.name Item name, as a player reads it.
+ * @param {number} options.weight Pounds to store in WEIGHT.
+ * @param {number} options.price Value to store in PRICE.
+ *
+ * @returns {string} One `<EQUIPMENT>` element for `createFixtureItem`.
+ */
+function equipmentXml({ name, weight, price }) {
+    return `<EQUIPMENT>
+              <POWER XMLID="EGOATTACK" ID="1709342586861" BASECOST="0.0" LEVELS="1" ALIAS="Ego Attack" POSITION="17" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="${name}" USESTANDARDEFFECT="No" QUANTITY="1" AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes" PRICE="${price}" WEIGHT="${weight}" CARRIED="Yes"/>
+            </EQUIPMENT>`;
 }
 
 /**
@@ -556,27 +543,15 @@ export function registerItemSheetTests(quench) {
                     /**
                      * Create the equipment item.
                      *
-                     * `_preCreate` rejects an item with no XMLID. AID names a real power entry, so no render
-                     * logs `Unable to find 6e power entry`.
-                     *
                      * @param {HeroSystem6eActor} owner Actor that owns the item.
                      * @returns {Promise<HeroSystem6eItem>} The created item.
                      * @throws {Error} When Foundry creates no item.
                      */
                     async function createEquipment(owner) {
-                        const [item] = await owner.createEmbeddedDocuments("Item", [
-                            {
-                                name: "Weight units",
-                                type: "equipment",
-                                system: { XMLID: "AID", WEIGHT: STORED_WEIGHT_LBS },
-                            },
-                        ]);
-
-                        if (!item) {
-                            throw new Error("Fixture created no equipment item");
-                        }
-
-                        return item;
+                        return createFixtureItem(
+                            owner,
+                            equipmentXml({ name: "Weight units", weight: STORED_WEIGHT_LBS, price: 0 }),
+                        );
                     }
 
                     /**
@@ -751,26 +726,15 @@ export function registerItemSheetTests(quench) {
                     /**
                      * Create an equipment item holding one price, and render its sheet.
                      *
-                     * `createEmbeddedDocuments` rather than an import: no Hero Designer export in this file
-                     * carries an EQUIPMENT element with a PRICE attribute, the gap noted at the top of the file.
-                     * AID names a real power entry, so no render logs `Unable to find 6e power entry`.
-                     *
                      * @param {HeroSystem6eActor} owner Actor that owns the item.
                      * @returns {Promise<HeroSystem6eItem>} The item whose sheet renders.
                      * @throws {Error} When Foundry creates no equipment item.
                      */
                     async function openPriceCell(owner) {
-                        const [item] = await owner.createEmbeddedDocuments("Item", [
-                            {
-                                name: "Price currency",
-                                type: "equipment",
-                                system: { XMLID: "AID", PRICE: STORED_PRICE },
-                            },
-                        ]);
-
-                        if (!item) {
-                            throw new Error("Fixture created no equipment item");
-                        }
+                        const item = await createFixtureItem(
+                            owner,
+                            equipmentXml({ name: "Price currency", weight: 0, price: STORED_PRICE }),
+                        );
 
                         await item.sheet.render({ force: true });
 
@@ -863,14 +827,18 @@ export function registerItemSheetTests(quench) {
                      * @throws {Error} When Foundry creates fewer than two items.
                      */
                     async function openTwoEquipmentSheets(owner) {
-                        const items = await owner.createEmbeddedDocuments("Item", [
-                            { name: "Label pairing one", type: "equipment", system: { XMLID: "AID" } },
-                            { name: "Label pairing two", type: "equipment", system: { XMLID: "AID" } },
-                        ]);
+                        const firstXml = `<EQUIPMENT>
+                          <POWER XMLID="EGOATTACK" ID="1709342586861" BASECOST="0.0" LEVELS="1" ALIAS="Ego Attack" POSITION="17" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="Label pairing one" USESTANDARDEFFECT="No" QUANTITY="1" AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes" PRICE="0" WEIGHT="0" CARRIED="Yes"/>
+                        </EQUIPMENT>`;
 
-                        if (items.length !== 2) {
-                            throw new Error(`Fixture created ${items.length} equipment items, not two`);
-                        }
+                        const secondXml = `<EQUIPMENT>
+                          <POWER XMLID="EGOATTACK" ID="1709342586862" BASECOST="0.0" LEVELS="1" ALIAS="Ego Attack" POSITION="18" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="Label pairing two" USESTANDARDEFFECT="No" QUANTITY="1" AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes" PRICE="0" WEIGHT="0" CARRIED="Yes"/>
+                        </EQUIPMENT>`;
+
+                        const items = [
+                            await createFixtureItem(owner, firstXml),
+                            await createFixtureItem(owner, secondXml),
+                        ];
 
                         for (const drawnItem of items) {
                             await drawnItem.sheet.render({ force: true });

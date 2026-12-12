@@ -1,3 +1,4 @@
+import { HeroSystem6eItem } from "../item/item.mjs";
 import { createQuenchActor, deleteQuenchActor, findLabelPairingFaults } from "./quench-helper.mjs";
 import { ItemModifierApplicationV2 } from "../applications/item/item-modifier-application.mjs";
 import { describeNumericSchema, rejectNumericInput } from "../applications/api/numeric-rejection.mjs";
@@ -1491,8 +1492,7 @@ export function registerNumericInputTests(quench) {
 
                 describe("martial art range offset", async function () {
                     /**
-                     * Create an actor and one martial art, so the sheet draws the RANGE cell. An item needs an
-                     * XMLID, and GENERIC_OBJECT is the one Hero Designer writes for a hand-built maneuver.
+                     * Create an actor and one martial art, so the sheet draws the RANGE cell.
                      *
                      * @param {object} test Mocha test context. The fixture helpers name the actor from it.
                      * @param {number} range Stored range offset for the martial art.
@@ -1506,13 +1506,13 @@ export function registerNumericInputTests(quench) {
                             is5e: false,
                             actorType: "pc",
                         });
-                        const [item] = await actor.createEmbeddedDocuments("Item", [
-                            {
-                                name: "Contract Maneuver",
-                                type: "martialart",
-                                system: { XMLID: "GENERIC_OBJECT", RANGE: range },
-                            },
-                        ]);
+
+                        const basicShotXml = `<MANEUVER XMLID="MANEUVER" ID="1790379796012" BASECOST="4.0" LEVELS="0" ALIAS="Basic Shot" POSITION="43" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="Contract Maneuver" CATEGORY="Ranged" DISPLAY="Basic Shot" OCV="+0" DCV="+0" DC="2" PHASE="1/2" EFFECT="Strike, [WEAPONDC]" ADDSTR="No" ACTIVECOST="16" DAMAGETYPE="0" MAXSTR="0" STRMULT="1" USEWEAPON="No" RANGE="${range}"><NOTES /></MANEUVER>`;
+
+                        const item = await HeroSystem6eItem.create(
+                            HeroSystem6eItem.itemDataFromXml(basicShotXml, actor),
+                            { parent: actor },
+                        );
 
                         await item.sheet.render({ force: true });
 

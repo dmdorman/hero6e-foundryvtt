@@ -1,6 +1,7 @@
+import { HeroSystem6eItem } from "../item/item.mjs";
 import { freezeDeep } from "../utility/freeze-helpers.mjs";
-import { createCharacteristicAssertions } from "./characteristic-assertions.mjs";
 import { formatLiftKg } from "../utility/units.mjs";
+import { createCharacteristicAssertions } from "./characteristic-assertions.mjs";
 import { createQuenchActor, deleteQuenchActor, setQuenchTimeout, waitUntil } from "./quench-helper.mjs";
 
 const PC_5E_SUPERHERO_SIMPLE_XML = `
@@ -1053,25 +1054,27 @@ export function registerCharacteristicsPcTests(quench) {
                     /**
                      * Add carried equipment to an actor.
                      *
-                     * The XMLID is not optional: HeroItem#_preCreate rejects an item without one and
-                     * `createEmbeddedDocuments` then answers an empty array.
-                     *
                      * @param {HeroSystem6eActor} actor Actor to carry it.
-                     * @param {string} name Item name.
+                     * @param {string} name Item name, as a player reads it.
                      * @param {number} weightLbs Pounds the item weighs.
                      *
                      * @returns {Promise<HeroSystem6eItem>} The created item.
                      */
                     async function addCarriedWeight(actor, name, weightLbs) {
-                        const [item] = await actor.createEmbeddedDocuments("Item", [
-                            {
-                                name: name,
-                                type: "equipment",
-                                system: { XMLID: "AID", WEIGHT: weightLbs, CARRIED: true },
-                            },
-                        ]);
+                        const chunk = `
+                            <EQUIPMENT>
+                                <POWER XMLID="EGOATTACK" ID="1709342586861" BASECOST="0.0" LEVELS="1"
+                                    ALIAS="Ego Attack" POSITION="17" MULTIPLIER="1.0" GRAPHIC="Burst"
+                                    COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes"
+                                    INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="${name}" USESTANDARDEFFECT="No"
+                                    QUANTITY="1" AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes" PRICE="0.0"
+                                    WEIGHT="${weightLbs}" CARRIED="Yes"/>
+                            </EQUIPMENT>
+                        `;
 
-                        return item;
+                        return HeroSystem6eItem.create(HeroSystem6eItem.itemDataFromXml(chunk, actor), {
+                            parent: actor,
+                        });
                     }
 
                     let actor6e;

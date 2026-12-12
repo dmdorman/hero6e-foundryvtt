@@ -1,3 +1,4 @@
+import { HeroSystem6eItem } from "../item/item.mjs";
 import { getAndSetGameSetting, SETTINGS_GROUPS } from "../settings/settings-helpers.mjs";
 import { messagesSince, setQuenchTimeout, snapshotMessages, waitUntil } from "./quench-helper.mjs";
 import { runInitiativeContest_TestingOnly } from "../combatTracker-single.mjs";
@@ -3099,9 +3100,11 @@ export function registerCombatTrackerFixValidationTests(quench) {
 
                 it("Should offer Breakfall from prone only when the Phase is not spent recovering (#4682)", async function () {
                     const tumbler = await makeActor("_Quench Breakfall", { dex: 10, spd: 2 });
-                    await tumbler.createEmbeddedDocuments("Item", [
-                        { name: "Breakfall", type: "skill", system: { XMLID: "BREAKFALL", active: true } },
-                    ]);
+                    const breakfallXml = `<SKILL XMLID="BREAKFALL" ID="1709161478362" BASECOST="3.0" LEVELS="0" ALIAS="Breakfall" POSITION="5" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" CHARACTERISTIC="DEX" FAMILIARITY="No" PROFICIENCY="No" LEVELSONLY="No"></SKILL>`;
+
+                    await HeroSystem6eItem.create(HeroSystem6eItem.itemDataFromXml(breakfallXml, tumbler), {
+                        parent: tumbler,
+                    });
                     await tumbler.toggleStatusEffect("prone", { active: true });
                     const combat = await makeCombat([tumbler]);
                     await combat.startCombat();

@@ -7,6 +7,7 @@ import {
     waitForNotificationQueueToClear,
 } from "./quench-helper.mjs";
 import { calculateDistanceBetween } from "../utility/range.mjs";
+import { HeroSystem6eItem } from "../item/item.mjs";
 
 /**
  * Structured vision verification pipeline optimized for rapid iteration.
@@ -68,6 +69,10 @@ export function registerVisionTests(quench) {
 
                 // --- TARGETING SENSE PROFILE LEVEL ---
                 describe("Targeting sense profile", function () {
+                    const WHISPERS_ON_THE_WIND_XML = `<POWER XMLID="TARGETINGSENSE" ID="1765683750863" BASECOST="10.0" LEVELS="0" ALIAS="Targeting" POSITION="21" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" OPTION="NORMALHEARING" OPTIONID="NORMALHEARING" OPTION_ALIAS="Normal Hearing" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="_Quench Whispers On The Wind" QUANTITY="1" AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes">
+                            <ADDER XMLID="NORMALSMELL" ID="1745117154932" BASECOST="3.0" LEVELS="0" ALIAS="Normal Smell" POSITION="-1" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" SHOWALIAS="Yes" PRIVATE="No" REQUIRED="No" INCLUDEINBASE="Yes" DISPLAYINSTRING="No" GROUP="No" LVLCOST="-1.0" LVLVAL="-1.0" SELECTED="YES" />
+                            <ADDER XMLID="NORMALTOUCH" ID="1762134817344" BASECOST="3.0" LEVELS="0" ALIAS="Normal Touch" POSITION="-1" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" SHOWALIAS="Yes" PRIVATE="No" REQUIRED="No" INCLUDEINBASE="Yes" DISPLAYINSTRING="No" GROUP="No" LVLCOST="-1.0" LVLVAL="-1.0" SELECTED="YES" />
+                        </POWER>`;
                     let smellObserver;
                     let plainObserver;
 
@@ -103,23 +108,10 @@ export function registerVisionTests(quench) {
                             img: "icons/svg/sword.svg",
                             name: "Targeting Sense Observer",
                         });
-                        await smellObserver.createEmbeddedDocuments("Item", [
-                            {
-                                name: "_Quench Whispers On The Wind",
-                                type: "power",
-                                system: {
-                                    XMLID: "TARGETINGSENSE",
-                                    xmlTag: "POWER",
-                                    is5e: true,
-                                    active: true,
-                                    OPTIONID: "NORMALHEARING",
-                                    ADDER: [
-                                        { XMLID: "NORMALSMELL", ALIAS: "Normal Smell", xmlTag: "ADDER" },
-                                        { XMLID: "NORMALTOUCH", ALIAS: "Normal Touch", xmlTag: "ADDER" },
-                                    ],
-                                },
-                            },
-                        ]);
+                        await HeroSystem6eItem.create(
+                            HeroSystem6eItem.itemDataFromXml(WHISPERS_ON_THE_WIND_XML, smellObserver),
+                            { parent: smellObserver },
+                        );
 
                         plainObserver = await createQuenchActor({
                             quench: this,
