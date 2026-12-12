@@ -1,6 +1,7 @@
 import { _startIfIsAContinuingCharge, HeroSystem6eItem } from "../item/item.mjs";
 import { activeEffectChanges } from "../utility/active-effects.mjs";
 import { expireEffects, getPowerInfo } from "../utility/util.mjs";
+import { getAndSetGameSetting } from "../settings/settings-helpers.mjs";
 import { createQuenchActor, deleteQuenchActor, setQuenchTimeout } from "./quench-helper.mjs";
 import {
     getCharacteristicMaxFromActor,
@@ -366,6 +367,91 @@ export function registerItemActiveEffectSyncTests(quench) {
                             [],
                             "No item carries the same effect identity twice.",
                         );
+                    });
+                });
+
+                describe("Encumbrance Penalty On Characteristics", function () {
+                    // One 5e pc at DEX 10 and STR 10, carrying 60 kg/132.3 lbs.
+                    const CARRIED_LBS = 132.3;
+
+                    const CARRIED_EQUIPMENT_XML = `
+                        <EQUIPMENT>
+                            <POWER XMLID="ARMOR" ID="1709342537943" BASECOST="0.0" LEVELS="0" ALIAS="Armor"
+                                POSITION="2" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255"
+                                SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME=""
+                                QUANTITY="1" AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes" PDLEVELS="0" EDLEVELS="0"
+                                PRICE="10.0" WEIGHT="${CARRIED_LBS}" CARRIED="Yes"/>
+                        </EQUIPMENT>
+                    `;
+
+                    let encumberedActor = null;
+                    let baseline = null;
+                    let carriedWeightPercentage = null;
+
+                    before(async function () {
+                        carriedWeightPercentage = await getAndSetGameSetting("equipmentWeightPercentage", 100);
+
+                        encumberedActor = await createQuenchActor({
+                            quench: this,
+                            is5e: true,
+                            actorType: "pc",
+                            name: "Encumbered Probe",
+                        });
+
+                        await updateCharacteristicPropertiesOnActor(encumberedActor, "STR", { value: 10 });
+                        await updateCharacteristicPropertiesOnActor(encumberedActor, "DEX", { value: 10 });
+
+                        baseline = {
+                            dex: getCharacteristicMaxFromActor(encumberedActor, "DEX"),
+                            ocv: getCharacteristicMaxFromActor(encumberedActor, "OCV"),
+                            dcv: getCharacteristicMaxFromActor(encumberedActor, "DCV"),
+                        };
+
+                        await HeroSystem6eItem.create(
+                            HeroSystem6eItem.itemDataFromXml(CARRIED_EQUIPMENT_XML, encumberedActor),
+                            { parent: encumberedActor },
+                        );
+
+                        // PH: FIXME: Creating an item applies no penalty. The penalty runs only from item and actor
+                        // _onUpdate, so add the gear, then ask for the penalty the way an update would.
+                        await encumberedActor.applyEncumbrancePenalty();
+                    });
+
+                    after(async function () {
+                        await deleteQuenchActor({ quench: this, actor: encumberedActor });
+
+                        await getAndSetGameSetting("equipmentWeightPercentage", carriedWeightPercentage);
+                    });
+
+                    it("STR 10 lifts 100 kg", function () {
+                        const strValue = encumberedActor.getCharacteristic("str").value;
+                        const liftKg = encumberedActor.strDetails(strValue).liftKg;
+
+                        assert.equal(liftKg, 100, `STR ${strValue} answered a lift of ${liftKg} kg`);
+                    });
+
+                    it("carried item weight reaches the actor as kilograms", function () {
+                        const carriedKg = encumberedActor.encumbrance.mass;
+
+                        assert.closeTo(carriedKg, 60, 0.2, `${CARRIED_LBS} lb answered ${carriedKg} kg`);
+                    });
+
+                    it("carrying 60% of capacity does not change DEX", function () {
+                        const dexNow = getCharacteristicMaxFromActor(encumberedActor, "DEX");
+
+                        assert.equal(dexNow, baseline.dex, `DEX moved from ${baseline.dex} to ${dexNow}`);
+                    });
+
+                    it("carrying 60% of capacity does not change OCV", function () {
+                        const ocvNow = getCharacteristicMaxFromActor(encumberedActor, "OCV");
+
+                        assert.equal(ocvNow, baseline.ocv, `OCV moved from ${baseline.ocv} to ${ocvNow}`);
+                    });
+
+                    it("carrying 60% of capacity lowers DCV by exactly 3", function () {
+                        const dcvNow = getCharacteristicMaxFromActor(encumberedActor, "DCV");
+
+                        assert.equal(dcvNow, baseline.dcv - 3, `DCV moved from ${baseline.dcv} to ${dcvNow}`);
                     });
                 });
 

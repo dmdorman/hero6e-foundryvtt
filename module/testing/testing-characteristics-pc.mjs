@@ -1130,8 +1130,10 @@ export function registerCharacteristicsPcTests(quench) {
                             assert.equal(effect?.name, bandCase.name);
                             assert.equal(effect?.flags?.[game.system.id]?.dcvDex, bandCase.dcvDex);
                             assert.equal(changeValue(effect, "system.characteristics.dcv.max"), bandCase.dcvDex);
-                            assert.equal(changeValue(effect, "system.characteristics.dex.max"), bandCase.dcvDex);
                             assert.equal(changeValue(effect, "system.characteristics.running.max"), bandCase.move);
+
+                            // Encumbrance reduces DCV. It has no claim on DEX (but we had a bug that added it).
+                            assert.isUndefined(changeValue(effect, "system.characteristics.dex.max"));
                         });
                     }
 

@@ -2265,12 +2265,10 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
                     priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                 },
-                {
-                    key: "system.characteristics.dex.max",
-                    value: dcvDex,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
+
+                // PH: FIXME: This is missing a number of forms of movements (and how would extra dimensional movement work anyways?).
+                //            Additionally, movement and characteristics is wrong for most of these types of movement.
+                // PH: FIXME: This is missing a modifier to DEX rolls
                 {
                     key: "system.characteristics.running.max",
                     value: move,
