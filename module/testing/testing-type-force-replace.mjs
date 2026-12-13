@@ -90,7 +90,7 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                     });
 
                     it("pc at STR 0 holds the STR 0 penalty", function () {
-                        characteristicAssertions.assertHasStrPenaltyEffect(quenchActor);
+                        characteristicAssertions.assertHasStr0PenaltyEffect(quenchActor);
                     });
 
                     it("pc at STR 0 answers DCV 2", function () {
@@ -107,7 +107,8 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                         });
 
                         it("drops the STR 0 penalty the pc earned", function () {
-                            characteristicAssertions.assertDoesNotHaveStrPenaltyEffect(quenchActor);
+                            characteristicAssertions.assertDoesNotHaveStr0PenaltyEffect(quenchActor);
+                            characteristicAssertions.assertDoesNotHaveEncumbrancePenaltyEffect(quenchActor);
                         });
 
                         it("answers DCV 3", function () {
@@ -125,7 +126,7 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                         });
 
                         it("builds the STR 0 penalty the new type earns", function () {
-                            characteristicAssertions.assertHasStrPenaltyEffect(quenchActor);
+                            characteristicAssertions.assertHasStr0PenaltyEffect(quenchActor);
                         });
 
                         it("answers DCV 2", function () {

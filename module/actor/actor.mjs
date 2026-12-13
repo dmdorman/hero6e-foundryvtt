@@ -1084,7 +1084,10 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
         // A type change may result in the the STR characteristic being added or deleted.
         // PH: FIXME: Might it just be better to delete all active effects and rebuild them?
-        const stalePenaltyIds = this.getStrPenaltyEffects().map((effect) => effect.id);
+        const staleEncumbranceIds = this.getEncumbrancePenaltyEffects().map((effect) => effect.id);
+        const staleStr0Ids = this.getStr0PenaltyEffects().map((effect) => effect.id);
+        const stalePenaltyIds = [...staleEncumbranceIds, ...staleStr0Ids];
+
         if (stalePenaltyIds.length > 0) {
             await this.deleteEmbeddedDocuments("ActiveEffect", stalePenaltyIds);
         }
@@ -2165,14 +2168,21 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     }
 
     /**
-     * Get the penalty ActiveEffects related to STR: encumbrance and STR0.
+     * Get the encumbrance penalty ActiveEffects this actor holds.
      *
-     * @returns {ActiveEffect[]} The penalty effects this actor holds. Empty when it holds neither kind.
+     * @returns {ActiveEffect[]} The encumbrance penalty effects. Empty when the actor holds none.
      */
-    getStrPenaltyEffects() {
-        return this.effects.filter(
-            (effect) => effect.flags?.[game.system.id]?.encumbrance || effect.flags?.[game.system.id]?.str0,
-        );
+    getEncumbrancePenaltyEffects() {
+        return this.effects.filter((effect) => effect.flags?.[game.system.id]?.encumbrance);
+    }
+
+    /**
+     * Get the STR 0 penalty ActiveEffects this actor holds.
+     *
+     * @returns {ActiveEffect[]} The STR 0 penalty effects. Empty when the actor holds none.
+     */
+    getStr0PenaltyEffects() {
+        return this.effects.filter((effect) => effect.flags?.[game.system.id]?.str0);
     }
 
     async applyEncumbrancePenalty(changed) {
@@ -2256,7 +2266,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         const move = convertMetersToSystemUnits(movePenaltyMeters, this.is5e);
 
         const name = `Encumbered ${maxStrengthPct}%`;
-        const prevActiveEffects = this.effects.filter((o) => o.flags?.[game.system.id]?.encumbrance);
+        const prevActiveEffects = this.getEncumbrancePenaltyEffects();
 
         // There should only be 1 encumbered effect, but with async loading we may have more
         // Use the first one, get rid of the rest
@@ -2336,66 +2346,51 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         //     await prevActiveEffect.update({ name: name });
         // }
 
-        // At STR 0, halve the character’s Running,
-        // Leaping, Swimming, Swinging, Tunneling, and
-        // Flight based on muscle power (such as most types
-        // of wings). The GM may require the character to
-        // succeed with STR Rolls just to stand up, walk, and
-        // perform similar mundane exertions.
-        // At STR 0, halve the character’s DCV.
+        // PH: FIXME: At STR 0, halve all of the character’s movement types that are based on muscle power.
+
+        // At STR 0, halve the character’s DCV. 5e: For every -10 beyond there halve again until it's 0 at
+        // -30 STR or -max STR (whichever is more favourable).
+
+        // PH: FIXME: Rename to STR minimum or something as the value can be larger than 0 as seen below.
+
         // For every 2x mass a character has above the
         // standard human mass of 100 kg, the effects of STR
         // 0 on movement and DCV occur 5 points of STR
         // sooner.
+
+        // PH: FIXME: 5e (at least) and for every 1/2 mass a character has the effects occurring 5 STR later.
         const massMultiplier = this.items
             .filter((item) => item.system.XMLID === "DENSITYINCREASE" && item.isActive)
             .reduce((accum, currItem) => accum + parseInt(currItem.system.LEVELS), 0);
         const minStr = massMultiplier * 5;
 
-        const prevStr0ActiveEffect = this.effects.find((effect) => effect.flags?.[game.system.id]?.str0);
+        const prevStr0ActiveEffect = this.getStr0PenaltyEffects()[0];
         if (strValue <= minStr && !prevStr0ActiveEffect) {
+            // This halves every movement mode the edition declares. No field on a movement power records
+            // whether muscle power drives it, so the code cannot narrow the rows to the muscle-powered modes.
+            const str0MovementKeys = Object.keys(
+                this.is5e ? CONFIG.HERO.movementPowers5e : CONFIG.HERO.movementPowers6e,
+            );
+
+            const str0MovementChanges = str0MovementKeys.map((movementKey) => ({
+                key: `system.characteristics.${movementKey}.max`,
+                value: 0.5,
+                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
+                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
+            }));
+
+            const str0DcvChange = {
+                key: "system.characteristics.dcv.max",
+                value: 0.5,
+                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
+                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
+            };
+
             const str0ActiveEffect = {
                 name: "STR0",
                 id: "STR0",
                 img: `systems/${HEROSYS.module}/icons/encumbered.svg`,
-                changes: [
-                    {
-                        key: "system.characteristics.dcv.max",
-                        value: 0.5,
-                        type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
-                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
-                    },
-                    {
-                        key: "system.characteristics.running.max",
-                        value: 0.5,
-                        type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
-                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
-                    },
-                    {
-                        key: "system.characteristics.leaping.max",
-                        value: 0.5,
-                        type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
-                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
-                    },
-                    {
-                        key: "system.characteristics.swimming.max",
-                        value: 0.5,
-                        type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
-                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
-                    },
-                    {
-                        key: "system.characteristics.swinging.max",
-                        value: 0.5,
-                        type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
-                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
-                    },
-                    {
-                        key: "system.characteristics.tunneling.max",
-                        value: 0.5,
-                        type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
-                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
-                    },
-                ],
+                changes: [str0DcvChange, ...str0MovementChanges],
                 origin: this.uuid,
                 flags: {
                     [game.system.id]: {
@@ -2405,6 +2400,11 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             };
 
             await this.createEmbeddedDocuments("ActiveEffect", [str0ActiveEffect]);
+
+            console.warn(
+                `${this.name}: STR 0 halves every movement mode. This does not confirm that a halved mode is based on Strength.`,
+            );
+
             // If we have control of this token, re-acquire to update movement types
             const myToken = this.getActiveTokens()?.[0] || {};
             if (canvas.tokens.controlled.find((token) => token.id === myToken.id)) {

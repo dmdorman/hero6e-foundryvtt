@@ -283,21 +283,37 @@ export async function updateMultipleCharacteristicsOnActor(actor, characteristic
 }
 
 /**
- * List the STR penalty effects an actor holds.
- *
- * An actor with no STR characteristic lifts nothing, so it must hold no strength related active effects.
+ * List the encumbrance penalty effects an actor holds.
  *
  * @param {HeroSystem6eActor} actor Actor to read.
  *
- * @returns {string[]} Effect names, sorted. Empty when the actor holds neither kind.
+ * @returns {string[]} Effect names, sorted. Empty when the actor holds none.
  */
-export function getStrPenaltyEffectNamesFromActor(actor) {
+export function getEncumbrancePenaltyEffectNamesFromActor(actor) {
     if (!actor) {
-        throw new Error("getStrPenaltyEffectNamesFromActor: missing actor");
+        throw new Error("getEncumbrancePenaltyEffectNamesFromActor: missing actor");
     }
 
     return actor
-        .getStrPenaltyEffects()
+        .getEncumbrancePenaltyEffects()
+        .map((effect) => effect.name)
+        .sort();
+}
+
+/**
+ * List the STR 0 penalty effects an actor holds.
+ *
+ * @param {HeroSystem6eActor} actor Actor to read.
+ *
+ * @returns {string[]} Effect names, sorted. Empty when the actor holds none.
+ */
+export function getStr0PenaltyEffectNamesFromActor(actor) {
+    if (!actor) {
+        throw new Error("getStr0PenaltyEffectNamesFromActor: missing actor");
+    }
+
+    return actor
+        .getStr0PenaltyEffects()
         .map((effect) => effect.name)
         .sort();
 }
@@ -376,30 +392,41 @@ export function createCharacteristicAssertions(assert) {
     }
 
     /**
-     * Assert the actor holds at least one STR penalty effect.
+     * Assert the actor holds at least one STR 0 penalty effect.
      *
      * @param {HeroSystem6eActor} actor
      * @param {string} [message] Overrides the generated failure message.
      */
-    function assertHasStrPenaltyEffect(actor, message) {
-        const names = getStrPenaltyEffectNamesFromActor(actor);
+    function assertHasStr0PenaltyEffect(actor, message) {
+        const names = getStr0PenaltyEffectNamesFromActor(actor);
+        assert.isTrue(names.length > 0, message ?? `${actor.detailedName()}: expected an STR 0 effect, found none`);
+    }
+
+    /**
+     * Assert the actor holds no STR 0 penalty effect.
+     *
+     * @param {HeroSystem6eActor} actor
+     * @param {string} [message] Overrides the generated failure message.
+     */
+    function assertDoesNotHaveStr0PenaltyEffect(actor, message) {
+        const names = getStr0PenaltyEffectNamesFromActor(actor);
         assert.isTrue(
-            names.length > 0,
-            message ?? `${actor.detailedName()}: expected an encumbrance or STR 0 effect, found none`,
+            names.length === 0,
+            message ?? `${actor.detailedName()}: expected no STR 0 effect, found [${names.join(", ")}]`,
         );
     }
 
     /**
-     * Assert the actor holds neither STR penalty effect.
+     * Assert the actor holds no encumbrance penalty effect.
      *
      * @param {HeroSystem6eActor} actor
      * @param {string} [message] Overrides the generated failure message.
      */
-    function assertDoesNotHaveStrPenaltyEffect(actor, message) {
-        const names = getStrPenaltyEffectNamesFromActor(actor);
+    function assertDoesNotHaveEncumbrancePenaltyEffect(actor, message) {
+        const names = getEncumbrancePenaltyEffectNamesFromActor(actor);
         assert.isTrue(
             names.length === 0,
-            message ?? `${actor.detailedName()}: expected no encumbrance or STR 0 effect, found [${names.join(", ")}]`,
+            message ?? `${actor.detailedName()}: expected no encumbrance effect, found [${names.join(", ")}]`,
         );
     }
 
@@ -505,9 +532,11 @@ export function createCharacteristicAssertions(assert) {
         assertActorTotal,
         assertHasMovementMode,
         assertDoesNotHaveMovementMode,
-        assertHasStrPenaltyEffect,
-        assertDoesNotHaveStrPenaltyEffect,
-        getStrPenaltyEffectNamesFromActor,
+        assertHasStr0PenaltyEffect,
+        assertDoesNotHaveStr0PenaltyEffect,
+        assertDoesNotHaveEncumbrancePenaltyEffect,
+        getEncumbrancePenaltyEffectNamesFromActor,
+        getStr0PenaltyEffectNamesFromActor,
         assertExactUsableSet,
         updateCharacteristicPropertiesOnActor,
         updateMultipleCharacteristicsOnActor,
