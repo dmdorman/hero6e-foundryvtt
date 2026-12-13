@@ -182,6 +182,14 @@ export function registerMathFunctionalityTests(quench) {
                         it("should round 10000001.5 to 10000002", function () {
                             expect(roundFavorPlayerAwayFromZero(10000001.5)).to.equal(10000002);
                         });
+
+                        it("should answer Infinity for Infinity", function () {
+                            expect(roundFavorPlayerAwayFromZero(Infinity)).to.equal(Infinity);
+                        });
+
+                        it("should answer -Infinity for -Infinity", function () {
+                            expect(roundFavorPlayerAwayFromZero(-Infinity)).to.equal(-Infinity);
+                        });
                     });
 
                     describe("roundFavorPlayerTowardsZero", function () {
@@ -231,6 +239,14 @@ export function registerMathFunctionalityTests(quench) {
 
                         it("should round 10000001.5 to 10000001", function () {
                             expect(roundFavorPlayerTowardsZero(10000001.5)).to.equal(10000001);
+                        });
+
+                        it("should answer Infinity for Infinity", function () {
+                            expect(roundFavorPlayerTowardsZero(Infinity)).to.equal(Infinity);
+                        });
+
+                        it("should answer -Infinity for -Infinity", function () {
+                            expect(roundFavorPlayerTowardsZero(-Infinity)).to.equal(-Infinity);
                         });
                     });
                 });
