@@ -2202,7 +2202,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             changed?.system?.characteristics?.str?.value ?? this.getCharacteristic("str")?.value ?? 0,
         );
         const { liftKg } = this.strDetails(strValue);
-        const carriedMassKg = this.encumbrance.mass;
+        const carriedMassKg = this.carriedHeft.mass;
 
         // Is actor encumbered?
         let dcvAndDexRollPenalty = 0;
@@ -3645,9 +3645,14 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     }
 
     /**
-     * Get the encumbrance for the actor. Only equipment has weight/mass (aka heft).
+     * Get the heft the actor carries. Only equipment has weight/mass (aka heft).
+     *
+     * Both values pass through the _Equipment weight percentage_ setting, so a setting below 100 lowers
+     * what the actor carries.
+     *
+     * @returns {{ mass: number, weight: number }} Mass in kilograms, weight in pounds.
      */
-    get encumbrance() {
+    get carriedHeft() {
         const equipmentWeightPercentagePenaltyFactor =
             parseInt(game.settings.get(game.system.id, "equipmentWeightPercentage")) / 100;
 
@@ -3669,13 +3674,13 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     }
 
     /**
-     * Get the encumbrance for display purposes (limited to 1 significant digit after the decimal point)
+     * Get the carried heft for display purposes (limited to 1 significant digit after the decimal point)
      */
     get encumbranceDisplay() {
         const metricUnits = game.settings.get(game.system.id, "metricUnits");
-        const encumberance = this.encumbrance;
+        const carriedHeft = this.carriedHeft;
 
-        return (metricUnits ? encumberance.mass : encumberance.weight).toFixed(1);
+        return (metricUnits ? carriedHeft.mass : carriedHeft.weight).toFixed(1);
     }
 
     get netWorth() {

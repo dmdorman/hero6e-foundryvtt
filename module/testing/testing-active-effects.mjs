@@ -431,7 +431,7 @@ export function registerItemActiveEffectSyncTests(quench) {
                     });
 
                     it("carried item weight reaches the actor as kilograms", function () {
-                        const carriedKg = encumberedActor.encumbrance.mass;
+                        const carriedKg = encumberedActor.carriedHeft.mass;
 
                         assert.closeTo(carriedKg, 60, 0.2, `${CARRIED_LBS} lb answered ${carriedKg} kg`);
                     });
