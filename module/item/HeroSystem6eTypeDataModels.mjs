@@ -12,7 +12,8 @@ import { getPowerInfo, hdcTextNumberToNumeric, squelch } from "../utility/util.m
 import { HeroSystem6eItem } from "./item.mjs";
 import { maneuverBlockBasis, maneuverFlashBasis } from "./maneuver.mjs";
 
-const { StringField, ObjectField, BooleanField, ArrayField, EmbeddedDataField, SchemaField } = foundry.data.fields;
+const { StringField, ObjectField, BooleanField, ArrayField, EmbeddedDataField, NumberField, SchemaField } =
+    foundry.data.fields;
 
 // The value/max tooltip getters below are injected raw into data-tooltip attributes
 // ({{{valueTitle}}}/{{{maxTitle}}}), so document names must be HTML-escaped or a quote in an
@@ -2266,6 +2267,18 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
             }),
 
             characteristics: new EmbeddedDataField(HeroCharacteristicsModel),
+
+            encumbrance: new SchemaField(
+                {
+                    carriedMassKg: new NumberField({ initial: 0, min: 0 }),
+                    percent: new NumberField({ initial: 0, integer: true, min: 0 }),
+                    dcvPenalty: new NumberField({ initial: 0, integer: true, max: 0 }),
+                    movementPenaltyInSystemUnits: new NumberField({ initial: 0, integer: true, max: 0 }),
+                    endCostPerTurn: new NumberField({ initial: 0, integer: true, min: 0 }),
+                },
+                { persisted: false },
+            ),
+
             versionHeroSystem6eUpload: new StringField(),
             versionHeroSystem6eCreated: new StringField(),
             is5e: new BooleanField({ initial: null, nullable: true }),

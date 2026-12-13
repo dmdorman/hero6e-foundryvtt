@@ -455,6 +455,39 @@ export function registerItemActiveEffectSyncTests(quench) {
                     });
                 });
 
+                describe("Derived Encumbrance State", function () {
+                    let freshActor = null;
+
+                    before(async function () {
+                        freshActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
+                            name: "Encumbrance Defaults",
+                        });
+                    });
+
+                    after(async function () {
+                        await deleteQuenchActor({ quench: this, actor: freshActor });
+                    });
+
+                    it("a fresh actor reads the derived encumbrance defaults", function () {
+                        const derived = JSON.parse(JSON.stringify(freshActor.system.encumbrance));
+
+                        assert.deepEqual(derived, {
+                            carriedMassKg: 0,
+                            percent: 0,
+                            dcvPenalty: 0,
+                            movementPenaltyInSystemUnits: 0,
+                            endCostPerTurn: 0,
+                        });
+                    });
+
+                    it("the derived encumbrance block never reaches _source", function () {
+                        assert.notProperty(freshActor._source.system, "encumbrance");
+                    });
+                });
+
                 describe("Natural Healing", function () {
                     describe("Disabled effect", function () {
                         let testActor = null;
