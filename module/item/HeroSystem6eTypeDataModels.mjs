@@ -2268,17 +2268,6 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
 
             characteristics: new EmbeddedDataField(HeroCharacteristicsModel),
 
-            encumbrance: new SchemaField(
-                {
-                    carriedMassKg: new NumberField({ initial: 0, min: 0 }),
-                    percent: new NumberField({ initial: 0, integer: true, min: 0 }),
-                    dcvPenalty: new NumberField({ initial: 0, integer: true, max: 0 }),
-                    movementPenaltyInSystemUnits: new NumberField({ initial: 0, integer: true, max: 0 }),
-                    endCostPerTurn: new NumberField({ initial: 0, integer: true, min: 0 }),
-                },
-                { persisted: false },
-            ),
-
             versionHeroSystem6eUpload: new StringField(),
             versionHeroSystem6eCreated: new StringField(),
             is5e: new BooleanField({ initial: null, nullable: true }),
@@ -2292,11 +2281,48 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
             // The ForcedReplacement of system requires
             // system to be different (which isn't documented in FoundryVTT) #4047
             _type: new StringField({ initial: "pc", nullable: false }),
+
+            // DERIVED VALUES - NOT PERSISTED
+
+            encumbrance: new SchemaField(
+                {
+                    carriedMassKg: new NumberField({ initial: 0, min: 0 }),
+                    percent: new NumberField({ initial: 0, integer: true, min: 0 }),
+                    dcvPenalty: new NumberField({ initial: 0, integer: true, max: 0 }),
+                    movementPenaltyInSystemUnits: new NumberField({ initial: 0, integer: true, max: 0 }),
+                    endCostPerTurn: new NumberField({ initial: 0, integer: true, min: 0 }),
+                },
+                { persisted: false },
+            ),
         };
     }
 
     prepareDerivedData() {
         super.prepareDerivedData();
+
+        this._clearDerivedData();
+    }
+
+    /**
+     * Reset every derived block of this system data to its schema defaults.
+     */
+    _clearDerivedData() {
+        for (const [name, field] of Object.entries(this.schema.fields)) {
+            if (field.persisted !== false) {
+                continue;
+            }
+
+            const defaults = field.getInitialValue(this);
+            const current = this[name];
+
+            if (current instanceof Object) {
+                // Empty the block in place so a reference captured earlier reads the defaults.
+                Object.assign(current, defaults);
+            } else {
+                // A scalar has no members to empty, so the field itself takes the default.
+                this[name] = defaults;
+            }
+        }
     }
 
     #cachedParsedXml = new TimeClearedCache();

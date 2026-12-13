@@ -486,6 +486,32 @@ export function registerItemActiveEffectSyncTests(quench) {
                     it("the derived encumbrance block never reaches _source", function () {
                         assert.notProperty(freshActor._source.system, "encumbrance");
                     });
+
+                    it("prepare resets a derived value an earlier cycle wrote", function () {
+                        freshActor.system.encumbrance.percent = 55;
+                        freshActor.system.encumbrance.dcvPenalty = -3;
+
+                        freshActor.prepareData();
+
+                        assert.deepEqual(JSON.parse(JSON.stringify(freshActor.system.encumbrance)), {
+                            carriedMassKg: 0,
+                            percent: 0,
+                            dcvPenalty: 0,
+                            movementPenaltyInSystemUnits: 0,
+                            endCostPerTurn: 0,
+                        });
+                    });
+
+                    it("the reset writes defaults into the block the actor already holds", function () {
+                        const heldBlock = freshActor.system.encumbrance;
+
+                        heldBlock.percent = 55;
+
+                        freshActor.prepareData();
+
+                        assert.strictEqual(freshActor.system.encumbrance, heldBlock);
+                        assert.equal(heldBlock.percent, 0);
+                    });
                 });
 
                 describe("Natural Healing", function () {
