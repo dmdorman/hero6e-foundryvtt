@@ -1,5 +1,5 @@
 // The session-load recorder wraps boot methods and logs its report on its own.
-import { sessionPerformance } from "./utility/session-performance.mjs";
+import "./utility/session-performance.mjs";
 
 import { HeroSystem6eTemplateLayer } from "./canvas-layer.mjs";
 import * as chat from "./chat.mjs";
@@ -132,7 +132,6 @@ Hooks.once("init", async function () {
         rollItemMacro: rollItemMacro,
         config: HERO,
         migrateCombatsToSingleCombatantTracker,
-        sessionPerformance,
     };
     CONFIG.HERO = { ...CONFIG.HERO, ...HERO };
 
@@ -565,15 +564,7 @@ function rollItemMacro(itemName, itemType) {
     return item.roll();
 }
 
-Hooks.on("setup", async () => {
-    // Foundry does not await hook results, so this span can overlap later phases. It measures the
-    // cost this system adds, not a gap in the boot sequence.
-    sessionPerformance.beginSpan("System setup work");
-
-    await runSetupWork();
-
-    sessionPerformance.endSpan("System setup work");
-});
+Hooks.once("setup", runSetupWork);
 
 async function runSetupWork() {
     // The default Foundry cone angle is 53.13 degrees.
