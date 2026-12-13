@@ -93,8 +93,11 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                         characteristicAssertions.assertHasStr0PenaltyEffect(quenchActor);
                     });
 
-                    it("pc at STR 0 answers DCV 2", function () {
-                        characteristicAssertions.assertCharacteristicProperty(quenchActor, "DCV", "value", 2);
+                    // Base DCV 3, the figure the computer below answers with no penalty on it. No carrying
+                    // capacity answers 100 percent, so the encumbrance band takes 5 DCV, and the STR 0 halving
+                    // lands on that total: (3 - 5) * 0.5.
+                    it("pc at STR 0 answers DCV -1", function () {
+                        characteristicAssertions.assertCharacteristicProperty(quenchActor, "DCV", "value", -1);
                     });
 
                     describe("After the pc becomes a computer", function () {
@@ -129,8 +132,8 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                             characteristicAssertions.assertHasStr0PenaltyEffect(quenchActor);
                         });
 
-                        it("answers DCV 2", function () {
-                            characteristicAssertions.assertCharacteristicProperty(quenchActor, "DCV", "value", 2);
+                        it("answers DCV -1", function () {
+                            characteristicAssertions.assertCharacteristicProperty(quenchActor, "DCV", "value", -1);
                         });
                     });
                 });

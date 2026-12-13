@@ -6,6 +6,7 @@ import {
     getFullyQualifiedEffectFormulaFromItem,
     getManeuverEffectWithPlaceholdersReplaced,
 } from "../utility/damage.mjs";
+import { encumbranceDerivedState, encumbrancePercentCarried } from "../utility/encumbrance.mjs";
 import { roundFavorPlayerAwayFromZero } from "../utility/round.mjs";
 import { calculateVelocityInSystemUnits, convertCmToInches, convertKgToLbs } from "../utility/units.mjs";
 import { getPowerInfo, hdcTextNumberToNumeric, squelch } from "../utility/util.mjs";
@@ -2289,6 +2290,7 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
                     carriedMassKg: new NumberField({ initial: 0, min: 0 }),
                     percent: new NumberField({ initial: 0, integer: true, min: 0 }),
                     dcvPenalty: new NumberField({ initial: 0, integer: true, max: 0 }),
+                    dexRollPenalty: new NumberField({ initial: 0, integer: true, max: 0 }),
                     movementPenaltyInSystemUnits: new NumberField({ initial: 0, integer: true, max: 0 }),
                     endCostPerTurn: new NumberField({ initial: 0, integer: true, min: 0 }),
                 },
@@ -2301,6 +2303,8 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
         super.prepareDerivedData();
 
         this._clearDerivedData();
+
+        this._prepareEncumbrance();
     }
 
     /**
@@ -2323,6 +2327,28 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
                 this[name] = defaults;
             }
         }
+    }
+
+    /**
+     * Write the derived encumbrance block for this actor.
+     *
+     * The block holds the rule's own figures, before any exception. Penalty Skill Levels, the 5e movement halving,
+     * and a load above capacity belong to applyEncumbrancePenalty, which writes the ActiveEffect.
+     */
+    _prepareEncumbrance() {
+        const actor = this.actor;
+
+        if (!this.characteristics || !actor.hasCharacteristic("STR")) {
+            return;
+        }
+
+        const carriedMassKg = actor.carriedHeft.mass;
+        const strValue = actor.getCharacteristic("str").value;
+        const liftKg = actor.strDetails(strValue).liftKg;
+
+        const percentCarried = encumbrancePercentCarried({ carriedMassKg, liftKg });
+
+        Object.assign(this.encumbrance, encumbranceDerivedState({ carriedMassKg, percentCarried, is5e: actor.is5e }));
     }
 
     #cachedParsedXml = new TimeClearedCache();

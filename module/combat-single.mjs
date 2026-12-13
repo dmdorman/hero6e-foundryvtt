@@ -2852,7 +2852,10 @@ export class HeroSystem6eCombatSingle extends Combat {
         // Encumbrance END upkeep
         const encumbered = actor.effects.find((effect) => effect.flags?.[game.system.id]?.encumbrance);
         if (encumbered) {
-            const endCostPerTurn = Math.abs(parseInt(encumbered.flags?.[game.system.id]?.dcvDex)) - 1;
+            // The derived block answers END from the percent of capacity alone, so a Penalty Skill Level bought
+            // against encumbrance never lowers this cost. Only the DCV penalty takes that offset.
+            const endCostPerTurn = actor.system.encumbrance.endCostPerTurn;
+
             if (endCostPerTurn > 0) {
                 spentResources.totalEnd += endCostPerTurn;
                 content += `<li>${encumbered.name} (${endCostPerTurn})</li>`;

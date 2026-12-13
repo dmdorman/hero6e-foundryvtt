@@ -453,6 +453,131 @@ export function registerItemActiveEffectSyncTests(quench) {
 
                         assert.equal(dcvNow, baseline.dcv - 3, `DCV moved from ${baseline.dcv} to ${dcvNow}`);
                     });
+
+                    it("the derived block reports the carried mass in kilograms", function () {
+                        const carriedKg = encumberedActor.system.encumbrance.carriedMassKg;
+
+                        assert.closeTo(carriedKg, 60, 0.2, `the block reported ${carriedKg} kg carried`);
+                    });
+
+                    it("the derived block reports 60 percent of capacity", function () {
+                        const percent = encumberedActor.system.encumbrance.percent;
+
+                        assert.equal(percent, 60, `the block reported ${percent} percent of capacity`);
+                    });
+
+                    it("the derived block reports the DCV penalty of 3", function () {
+                        const penalty = encumberedActor.system.encumbrance.dcvPenalty;
+
+                        assert.equal(penalty, -3, `the block reported a DCV penalty of ${penalty}`);
+                    });
+
+                    it("the derived block reports the DEX roll penalty of 3", function () {
+                        const penalty = encumberedActor.system.encumbrance.dexRollPenalty;
+
+                        assert.equal(penalty, -3, `the block reported a DEX roll penalty of ${penalty}`);
+                    });
+
+                    it("the derived block writes the movement penalty in the actor's own units", function () {
+                        // A 5e system unit holds 2 metres, so the rule's −4 m answers −2 here.
+                        const penalty = encumberedActor.system.encumbrance.movementPenaltyInSystemUnits;
+
+                        assert.equal(penalty, -2, `the block reported a movement penalty of ${penalty} system units`);
+                    });
+
+                    it("the derived block reports 2 END per turn", function () {
+                        const endCost = encumberedActor.system.encumbrance.endCostPerTurn;
+
+                        assert.equal(endCost, 2, `the block reported ${endCost} END per turn`);
+                    });
+
+                    it("two more prepare passes leave the derived block unchanged", function () {
+                        const first = JSON.parse(JSON.stringify(encumberedActor.system.encumbrance));
+
+                        encumberedActor.prepareData();
+                        encumberedActor.prepareData();
+
+                        const again = JSON.parse(JSON.stringify(encumberedActor.system.encumbrance));
+
+                        assert.deepEqual(
+                            again,
+                            first,
+                            `a repeat prepare changed the block from ${JSON.stringify(first)}`,
+                        );
+                    });
+
+                    it("an encumbrance Penalty Skill Level leaves the derived block at the rule's figure", async function () {
+                        const offsetItem = await HeroSystem6eItem.create(
+                            {
+                                name: "Encumbrance Offset",
+                                type: "skill",
+                                system: { XMLID: "PENALTY_SKILL_LEVELS", LEVELS: 2, OPTION_ALIAS: "Encumbrance" },
+                            },
+                            { parent: encumberedActor },
+                        );
+
+                        encumberedActor.prepareData();
+
+                        const block = JSON.parse(JSON.stringify(encumberedActor.system.encumbrance));
+
+                        await offsetItem.delete();
+
+                        assert.equal(
+                            block.dcvPenalty,
+                            -3,
+                            `the block moved off the rule's DCV figure to ${block.dcvPenalty}`,
+                        );
+
+                        assert.equal(
+                            block.dexRollPenalty,
+                            -3,
+                            `the block moved off the rule's DEX roll figure to ${block.dexRollPenalty}`,
+                        );
+
+                        assert.equal(
+                            block.movementPenaltyInSystemUnits,
+                            -2,
+                            `an offset moved the movement penalty to ${block.movementPenaltyInSystemUnits} system units`,
+                        );
+
+                        assert.equal(
+                            block.endCostPerTurn,
+                            2,
+                            `an offset moved the END cost to ${block.endCostPerTurn}`,
+                        );
+                    });
+
+                    it("an encumbrance Penalty Skill Level offsets the DCV the effect applies", async function () {
+                        const offsetItem = await HeroSystem6eItem.create(
+                            {
+                                name: "Encumbrance Offset",
+                                type: "skill",
+                                system: { XMLID: "PENALTY_SKILL_LEVELS", LEVELS: 2, OPTION_ALIAS: "Encumbrance" },
+                            },
+                            { parent: encumberedActor },
+                        );
+
+                        await encumberedActor.applyEncumbrancePenalty();
+
+                        const dcvWithOffset = getCharacteristicMaxFromActor(encumberedActor, "DCV");
+
+                        await offsetItem.delete();
+                        await encumberedActor.applyEncumbrancePenalty();
+
+                        const dcvWithoutOffset = getCharacteristicMaxFromActor(encumberedActor, "DCV");
+
+                        assert.equal(
+                            dcvWithOffset,
+                            baseline.dcv - 1,
+                            `2 levels of offset answered a DCV of ${dcvWithOffset} against a baseline of ${baseline.dcv}`,
+                        );
+
+                        assert.equal(
+                            dcvWithoutOffset,
+                            baseline.dcv - 3,
+                            `the penalty never returned to the unoffset figure: ${dcvWithoutOffset}`,
+                        );
+                    });
                 });
 
                 describe("Derived Encumbrance State", function () {
@@ -478,6 +603,7 @@ export function registerItemActiveEffectSyncTests(quench) {
                             carriedMassKg: 0,
                             percent: 0,
                             dcvPenalty: 0,
+                            dexRollPenalty: 0,
                             movementPenaltyInSystemUnits: 0,
                             endCostPerTurn: 0,
                         });
@@ -490,6 +616,7 @@ export function registerItemActiveEffectSyncTests(quench) {
                     it("prepare resets a derived value an earlier cycle wrote", function () {
                         freshActor.system.encumbrance.percent = 55;
                         freshActor.system.encumbrance.dcvPenalty = -3;
+                        freshActor.system.encumbrance.dexRollPenalty = -3;
 
                         freshActor.prepareData();
 
@@ -497,6 +624,7 @@ export function registerItemActiveEffectSyncTests(quench) {
                             carriedMassKg: 0,
                             percent: 0,
                             dcvPenalty: 0,
+                            dexRollPenalty: 0,
                             movementPenaltyInSystemUnits: 0,
                             endCostPerTurn: 0,
                         });

@@ -1119,15 +1119,15 @@ export function registerCharacteristicsPcTests(quench) {
                             {
                                 weightLbs: 33,
                                 pct: 15,
-                                dcvDex: -1,
+                                dcvPenalty: -1,
                                 name: "Encumbered 15%",
                                 penalties: ["system.characteristics.dcv.max=-1"],
                             },
                             {
                                 weightLbs: 265,
                                 pct: 120,
-                                dcvDex: -5,
-                                name: "Encumbered 120%",
+                                dcvPenalty: -5,
+                                name: "Over Encumbered",
                                 penalties: [
                                     "system.characteristics.dcv.max=-5",
                                     "system.characteristics.flight.max=-16",
@@ -1168,7 +1168,15 @@ export function registerCharacteristicsPcTests(quench) {
                             await item.update({ "system.CARRIED": true });
                             await waitUntil(() => Boolean(actor.getEncumbrancePenaltyEffects()[0]), 5000);
 
-                            assert.equal(actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dcvDex, -5);
+                            assert.equal(
+                                actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dcvPenalty,
+                                -5,
+                            );
+
+                            assert.equal(
+                                actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dexRollPenalty,
+                                -5,
+                            );
                         });
 
                         it("carried gear under 10 percent of the lift sets nothing", async function () {
@@ -1191,14 +1199,14 @@ export function registerCharacteristicsPcTests(quench) {
                         });
 
                         for (const penaltyCase of PENALTY_CASES) {
-                            it(`${penaltyCase.pct} percent of a 100 kg lift answers DCV ${penaltyCase.dcvDex} and ${penaltyCase.penalties.length - 1} movement penalties`, async function () {
+                            it(`${penaltyCase.pct} percent of a 100 kg lift answers DCV ${penaltyCase.dcvPenalty} and ${penaltyCase.penalties.length - 1} movement penalties`, async function () {
                                 await addCarriedWeight(actor, `Load ${penaltyCase.weightLbs}lb`, penaltyCase.weightLbs);
                                 await actor.applyEncumbrancePenalty();
 
                                 const effect = actor.getEncumbrancePenaltyEffects()[0];
 
                                 assert.equal(effect?.name, penaltyCase.name);
-                                assert.equal(effect?.flags?.[game.system.id]?.dcvDex, penaltyCase.dcvDex);
+                                assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, penaltyCase.dcvPenalty);
                                 assert.deepEqual(appliedPenalties(effect), penaltyCase.penalties);
 
                                 // Encumbrance reduces DCV. It has no claim on DEX (but we had a bug that added it).
@@ -1216,7 +1224,7 @@ export function registerCharacteristicsPcTests(quench) {
                             // STR 1 is the smallest lift a 6e actor can have: 8 kg. So 7 lb is 40 percent of
                             // capacity. The metres lost double as the percent rises: 0, -2, -4, -8, -16 at
                             // 10, 25, 50, 75, 90 percent, and a 6e system unit is one metre.
-                            assert.equal(effect?.flags?.[game.system.id]?.dcvDex, -2);
+                            assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, -2);
                             assert.equal(penaltyValue(effect, "system.characteristics.running.max"), -2);
                         });
 
@@ -1227,17 +1235,25 @@ export function registerCharacteristicsPcTests(quench) {
 
                             const effect = actor.getEncumbrancePenaltyEffects()[0];
 
-                            // A 6e actor at STR -26 lifts 0 kg, so any carried load answers 100 percent.
-                            // The 16 metre penalty lands as -16, because a 6e system unit is one metre.
-                            assert.equal(effect?.flags?.[game.system.id]?.dcvDex, -5);
+                            // A 6e actor at STR -26 lifts 0 kg, so a carried load has no capacity to measure
+                            // against and answers Infinity percent. The 16 metre penalty lands as -16, because
+                            // a 6e system unit is one metre.
+                            assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, -5);
                             assert.equal(penaltyValue(effect, "system.characteristics.running.max"), -16);
                         });
 
-                        it("an actor that lifts nothing and carries nothing sets nothing", async function () {
+                        it("an actor that lifts nothing is at 100 percent while carrying nothing", async function () {
                             await actor.update({ "system.characteristics.str.value": -26 });
                             await actor.applyEncumbrancePenalty();
 
-                            assert.isUndefined(actor.getEncumbrancePenaltyEffects()[0]);
+                            const effect = actor.getEncumbrancePenaltyEffects()[0];
+
+                            // No load against no capacity is the interpreted 100 percent case, so the actor takes
+                            // the top band with nothing carried. The 16 metre penalty lands as -16, because a 6e
+                            // system unit is one metre.
+                            assert.equal(actor.system.encumbrance.percent, 100);
+                            assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, -5);
+                            assert.equal(penaltyValue(effect, "system.characteristics.running.max"), -16);
                         });
                     });
 
@@ -1252,15 +1268,15 @@ export function registerCharacteristicsPcTests(quench) {
                             {
                                 weightLbs: 33,
                                 pct: 15,
-                                dcvDex: -1,
+                                dcvPenalty: -1,
                                 name: "Encumbered 15%",
                                 penalties: ["system.characteristics.dcv.max=-1"],
                             },
                             {
                                 weightLbs: 265,
                                 pct: 120,
-                                dcvDex: -5,
-                                name: "Encumbered 120%",
+                                dcvPenalty: -5,
+                                name: "Over Encumbered",
                                 penalties: [
                                     "system.characteristics.dcv.max=-5",
                                     "system.characteristics.flight.max=-8",
@@ -1301,7 +1317,15 @@ export function registerCharacteristicsPcTests(quench) {
                             await item.update({ "system.CARRIED": true });
                             await waitUntil(() => Boolean(actor.getEncumbrancePenaltyEffects()[0]), 5000);
 
-                            assert.equal(actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dcvDex, -5);
+                            assert.equal(
+                                actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dcvPenalty,
+                                -5,
+                            );
+
+                            assert.equal(
+                                actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dexRollPenalty,
+                                -5,
+                            );
                         });
 
                         it("carried gear under 10 percent of the lift sets nothing", async function () {
@@ -1324,14 +1348,14 @@ export function registerCharacteristicsPcTests(quench) {
                         });
 
                         for (const penaltyCase of PENALTY_CASES) {
-                            it(`${penaltyCase.pct} percent of a 100 kg lift answers DCV ${penaltyCase.dcvDex} and ${penaltyCase.penalties.length - 1} movement penalties`, async function () {
+                            it(`${penaltyCase.pct} percent of a 100 kg lift answers DCV ${penaltyCase.dcvPenalty} and ${penaltyCase.penalties.length - 1} movement penalties`, async function () {
                                 await addCarriedWeight(actor, `Load ${penaltyCase.weightLbs}lb`, penaltyCase.weightLbs);
                                 await actor.applyEncumbrancePenalty();
 
                                 const effect = actor.getEncumbrancePenaltyEffects()[0];
 
                                 assert.equal(effect?.name, penaltyCase.name);
-                                assert.equal(effect?.flags?.[game.system.id]?.dcvDex, penaltyCase.dcvDex);
+                                assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, penaltyCase.dcvPenalty);
                                 assert.deepEqual(appliedPenalties(effect), penaltyCase.penalties);
 
                                 // Encumbrance reduces DCV. It has no claim on DEX (but we had a bug that added it).
@@ -1349,7 +1373,7 @@ export function registerCharacteristicsPcTests(quench) {
                             // A 5e actor at STR -5 still lifts 12.5 kg, so 11 lb is 40 percent of capacity. The
                             // metres lost double as the percent rises: 0, -2, -4, -8, -16 at 10, 25, 50, 75, 90
                             // percent. This actor stores inches, so the 2 metre penalty lands as -1.
-                            assert.equal(effect?.flags?.[game.system.id]?.dcvDex, -2);
+                            assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, -2);
                             assert.equal(penaltyValue(effect, "system.characteristics.running.max"), -1);
                         });
 
@@ -1360,17 +1384,24 @@ export function registerCharacteristicsPcTests(quench) {
 
                             const effect = actor.getEncumbrancePenaltyEffects()[0];
 
-                            // A 5e actor lifts nothing only below STR -25, where its lift table ends. Any carried
-                            // load then answers 100 percent, and the 16 metre penalty lands as -8 inches.
-                            assert.equal(effect?.flags?.[game.system.id]?.dcvDex, -5);
+                            // A 5e actor lifts nothing only below STR -25, where its lift table ends. A carried
+                            // load then has no capacity to measure against and answers Infinity percent. The
+                            // 16 metre penalty lands as -8 inches.
+                            assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, -5);
                             assert.equal(penaltyValue(effect, "system.characteristics.running.max"), -8);
                         });
 
-                        it("an actor that lifts nothing and carries nothing sets nothing", async function () {
+                        it("an actor that lifts nothing is at 100 percent while carrying nothing", async function () {
                             await actor.update({ "system.characteristics.str.value": -26 });
                             await actor.applyEncumbrancePenalty();
 
-                            assert.isUndefined(actor.getEncumbrancePenaltyEffects()[0]);
+                            const effect = actor.getEncumbrancePenaltyEffects()[0];
+
+                            // No load against no capacity is the interpreted 100 percent case, so the actor takes
+                            // the top band with nothing carried. The 16 metre penalty lands as -8 inches.
+                            assert.equal(actor.system.encumbrance.percent, 100);
+                            assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, -5);
+                            assert.equal(penaltyValue(effect, "system.characteristics.running.max"), -8);
                         });
                     });
                 });

@@ -19,6 +19,11 @@ import { Attack, actionToJSON } from "../utility/attack.mjs";
 import { HeroObjectCacheMixin } from "../utility/cache.mjs";
 import { characteristicValueToDiceParts } from "../utility/damage.mjs";
 import {
+    encumbranceOffsetLevels,
+    encumbrancePenaltiesForPercent,
+    encumbrancePercentCarried,
+} from "../utility/encumbrance.mjs";
+import {
     changedMovementCharacteristic,
     isMovementPropagationOwner,
     queueResyncMovementMode,
@@ -2198,74 +2203,30 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         }
 
         // During _preUpdate this.system still holds the pre-update value; prefer the pending one.
-        const strValue = Number(
-            changed?.system?.characteristics?.str?.value ?? this.getCharacteristic("str")?.value ?? 0,
-        );
+        const strValue = changed?.system?.characteristics?.str?.value ?? this.getCharacteristic("str").value;
         const { liftKg } = this.strDetails(strValue);
         const carriedMassKg = this.carriedHeft.mass;
 
-        // Is actor encumbered?
-        let dcvAndDexRollPenalty = 0;
-        // Both sides are kilograms: `encumbrance.mass` is carried mass, `liftKg` is capacity.
-        // A 5e actor below STR -25 lifts 0 kg, so answer 100 when it carries anything. Dividing by zero
-        // would answer Infinity and roundFavorPlayerTowardsZero turns Infinity into NaN.
-        const maxStrengthPct =
-            liftKg > 0 ? roundFavorPlayerTowardsZero((100 * carriedMassKg) / liftKg) : carriedMassKg > 0 ? 100 : 0;
-        if (Number.isNaN(maxStrengthPct)) {
-            console.error(
-                `${this.name}: cannot compute encumbrance from ${carriedMassKg} kg carried against a ${liftKg} kg lift.`,
-            );
+        const maxStrengthPct = encumbrancePercentCarried({ carriedMassKg, liftKg });
 
-            return;
-        }
-        if (maxStrengthPct >= 90) {
-            dcvAndDexRollPenalty = -5;
-        } else if (maxStrengthPct >= 75) {
-            dcvAndDexRollPenalty = -4;
-        } else if (maxStrengthPct >= 50) {
-            dcvAndDexRollPenalty = -3;
-        } else if (maxStrengthPct >= 25) {
-            dcvAndDexRollPenalty = -2;
-        } else if (maxStrengthPct >= 10) {
-            dcvAndDexRollPenalty = -1;
-        }
+        const encumbrancePenalties = encumbrancePenaltiesForPercent(maxStrengthPct);
 
-        // Penalty Skill Levels for encumbrance
-        for (const pslEncumbrance of this.items.filter(
-            (item) => item.pslPenaltyType === CONFIG.HERO.PENALTY_SKILL_LEVELS_TYPES.encumbrance && item.isActive,
-        )) {
-            dcvAndDexRollPenalty = Math.min(0, dcvAndDexRollPenalty + parseInt(pslEncumbrance.system.LEVELS));
-        }
+        let dcvPenalty = Math.min(0, encumbrancePenalties.dcvPenalty + encumbranceOffsetLevels(this.items));
 
-        // Movement, stated in metres. A 5e actor stores its movement in inches, so the value converts to
-        // system units below. Every entry is even, so the halving is exact and needs no rounding rule.
-        let movePenaltyMeters = 0;
-        switch (dcvAndDexRollPenalty) {
-            case 0:
-            // intentional fallthrough
-            case -1:
-                movePenaltyMeters = 0;
-                break;
-            case -2:
-                movePenaltyMeters = -2;
-                break;
-            case -3:
-                movePenaltyMeters = -4;
-                break;
-            case -4:
-                movePenaltyMeters = -8;
-                break;
-            case -5:
-                movePenaltyMeters = -16;
-                break;
-            default:
-                console.error(`${this.name} has an unexpected dcvDex of ${dcvAndDexRollPenalty}`);
-                break;
-        }
+        // PH: FIXME: The encumbrance purchase offsets the DCV penalty only. No PSL type buys a DEX roll offset,
+        //          so this penalty takes none until that purchase exists. WI-11 owns the edition rule and the 6e
+        //          purchase that allows it.
+        const dexRollPenalty = encumbrancePenalties.dexRollPenalty;
 
-        const move = convertMetersToSystemUnits(movePenaltyMeters, this.is5e);
+        // Movement comes from the percent of capacity, so a Penalty Skill Level bought against encumbrance never
+        // lowers it. Only the DCV penalty takes that offset.
+        // A 5e actor stores its movement in inches, so the metres figure converts below. Every band entry is even,
+        // so the halving is exact and needs no rounding rule.
+        const move = convertMetersToSystemUnits(encumbrancePenalties.movementPenaltyInMeters, this.is5e);
 
-        const name = `Encumbered ${maxStrengthPct}%`;
+        // Past capacity the percentage stops telling the player anything: it has no bound, and every band above
+        // 90 percent costs the same. The effect says what it means instead.
+        const name = maxStrengthPct > 100 ? "Over Encumbered" : `Encumbered ${maxStrengthPct}%`;
         const prevActiveEffects = this.getEncumbrancePenaltyEffects();
 
         // There should only be 1 encumbered effect, but with async loading we may have more
@@ -2274,7 +2235,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             await prevActiveEffects[a].delete();
         }
         const prevActiveEffect = prevActiveEffects?.[0];
-        if (dcvAndDexRollPenalty < 0 && prevActiveEffect?.flags?.[game.system.id]?.dcvDex != dcvAndDexRollPenalty) {
+        if (dcvPenalty < 0 && prevActiveEffect?.flags?.[game.system.id]?.dcvPenalty != dcvPenalty) {
             let activeEffect = {
                 name: name,
                 id: "encumbered",
@@ -2283,13 +2244,17 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
                 origin: this.uuid,
                 flags: {
-                    [game.system.id]: { dcvDex: dcvAndDexRollPenalty, encumbrance: true },
+                    [game.system.id]: {
+                        dcvPenalty: dcvPenalty,
+                        dexRollPenalty: dexRollPenalty,
+                        encumbrance: true,
+                    },
                 },
             };
             const changes = [
                 {
                     key: "system.characteristics.dcv.max",
-                    value: dcvAndDexRollPenalty,
+                    value: dcvPenalty,
                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
                     priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                 },
@@ -2333,11 +2298,9 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
                 myToken.release();
                 myToken.control();
             }
-
-            return;
         }
 
-        if (dcvAndDexRollPenalty === 0 && prevActiveEffect) {
+        if (dcvPenalty === 0 && prevActiveEffect) {
             await prevActiveEffect.delete();
         } else if (prevActiveEffect && prevActiveEffect.name !== name) {
             await prevActiveEffect.update({ name: name });

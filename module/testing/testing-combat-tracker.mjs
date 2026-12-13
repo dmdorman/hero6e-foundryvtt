@@ -3144,6 +3144,64 @@ export function registerCombatTrackerFixValidationTests(quench) {
                     ).to.be.false;
                 });
 
+                it("Should spend the encumbered END cost on the first Phase of a turn", async function () {
+                    const porter = await makeActor("_Quench Encumbered Porter", {
+                        extra: {
+                            characteristics: {
+                                dex: { value: 10, max: 10 },
+                                spd: { value: 2, max: 2 },
+                                str: { value: 10, max: 10 },
+                                end: { value: 20, max: 20 },
+                            },
+                        },
+                    });
+
+                    // 220 lb is 99.8 kg against the 100 kg a 6e STR 10 lifts, so the load sits in the 90 percent
+                    // band: DCV -5, movement -16 m, and 4 END on each of the actor's turns.
+                    const loadXml = `
+                        <EQUIPMENT>
+                            <POWER XMLID="EGOATTACK" ID="1709342586862" BASECOST="0.0" LEVELS="1"
+                                ALIAS="Portage" POSITION="17" MULTIPLIER="1.0" GRAPHIC="Burst"
+                                COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes"
+                                INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="Portage Crate" USESTANDARDEFFECT="No"
+                                QUANTITY="1" AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes" PRICE="0.0"
+                                WEIGHT="220" CARRIED="Yes"/>
+                        </EQUIPMENT>
+                    `;
+                    await HeroSystem6eItem.create(HeroSystem6eItem.itemDataFromXml(loadXml, porter), {
+                        parent: porter,
+                    });
+
+                    // Two levels bought against encumbrance offset the DCV penalty only. Rebuilding END from the
+                    // stored DCV would answer 2 here, so this purchase is what separates the derived figure of 4
+                    // from a rebuilt one.
+                    await HeroSystem6eItem.create(
+                        {
+                            name: "Encumbrance Offset",
+                            type: "skill",
+                            system: { XMLID: "PENALTY_SKILL_LEVELS", LEVELS: 2, OPTION_ALIAS: "Encumbrance" },
+                        },
+                        { parent: porter },
+                    );
+
+                    await porter.applyEncumbrancePenalty();
+
+                    expect(porter.system.encumbrance.endCostPerTurn, "the 90 percent band costs 4 END").to.equal(4);
+
+                    const combat = await makeCombat([porter]);
+                    await combat.startCombat();
+                    await combat.settleMaintenance();
+
+                    const combatant = combatantFor(combat, porter);
+                    const endBefore = porter.getCharacteristic("end").value;
+
+                    await combat._phaseStartUpkeepCard(combatant, combat.segment);
+
+                    const endAfter = porter.getCharacteristic("end").value;
+
+                    expect(endBefore - endAfter, "the Phase spent the band's END cost").to.equal(4);
+                });
+
                 it("Should carry an actor rename to its prototype and matching scene tokens (#4687)", async function () {
                     const hero = await makeActor("_Quench Renamed Hero", { dex: 10, spd: 2 });
                     expect(hero.prototypeToken.name).to.equal("_Quench Renamed Hero");
