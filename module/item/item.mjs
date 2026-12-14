@@ -1399,6 +1399,7 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
             // intentionally not using await, mostly because _onUpdate is not async
             if (!this.actor._uploadSweepActive) {
                 this.actor.applyEncumbrancePenalty();
+                this.actor.applyStr0Penalty();
             }
         }
 
@@ -2125,6 +2126,7 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
         // DENSITYINCREASE can affect Encumbrance & Movements
         if (this.system.XMLID === "DENSITYINCREASE") {
             await this.actor.applyEncumbrancePenalty();
+            await this.actor.applyStr0Penalty();
         }
 
         // If we have control of this token, re-acquire to update movement types

@@ -1097,6 +1097,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             await this.deleteEmbeddedDocuments("ActiveEffect", stalePenaltyIds);
         }
         await this.applyEncumbrancePenalty();
+        await this.applyStr0Penalty();
     }
 
     /* -------------------------------------------- */
@@ -1169,6 +1170,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         // (deferred to a single end-of-upload run while the upload sweep is active)
         if (!this._uploadSweepActive && ("items" in changed || systemData.characteristics?.str)) {
             await this.applyEncumbrancePenalty(changed);
+            await this.applyStr0Penalty(changed);
         }
 
         // Natural Healing tracks BODY damage against REC
@@ -2190,6 +2192,17 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         return this.effects.filter((effect) => effect.flags?.[game.system.id]?.str0);
     }
 
+    /**
+     * Write or clear the encumbrance penalty ActiveEffect.
+     *
+     * The effect adds a DCV penalty and a movement penalty. Both come from the percent of lift
+     * capacity the actor carries. A Penalty Skill Level bought against encumbrance offsets the DCV
+     * penalty only, never the movement penalty.
+     *
+     * @param {object} [changed] Pending update delta from `_preUpdate`. Omit it to read the stored STR.
+     *
+     * @returns {Promise<void>}
+     */
     async applyEncumbrancePenalty(changed) {
         // Only 1 GM should do this
         if (!game.users.activeGM?.isSelf) {
@@ -2305,9 +2318,32 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         } else if (prevActiveEffect && prevActiveEffect.name !== name) {
             await prevActiveEffect.update({ name: name });
         }
-        // else if (prevActiveEffect && prevActiveEffect.name != name) {
-        //     await prevActiveEffect.update({ name: name });
-        // }
+    }
+
+    /**
+     * Write or clear the STR 0 penalty ActiveEffect.
+     *
+     * The effect halves DCV and every movement mode the edition declares. Density Increase shifts
+     * the threshold: every doubling of mass above the 100 kg standard moves the penalty 5 STR
+     * sooner.
+     *
+     * @param {object} [changed] Pending update delta from `_preUpdate`. Omit it to read the stored STR.
+     *
+     * @returns {Promise<void>}
+     */
+    async applyStr0Penalty(changed) {
+        // Only 1 GM should do this
+        if (!game.users.activeGM?.isSelf) {
+            return;
+        }
+
+        // A type with no STR has no Strength to fail, so it holds no STR 0 penalty.
+        if (!this.hasCharacteristic("STR")) {
+            return;
+        }
+
+        // During _preUpdate this.system still holds the pre-update value; prefer the pending one.
+        const strValue = changed?.system?.characteristics?.str?.value ?? this.getCharacteristic("str").value;
 
         // PH: FIXME: At STR 0, halve all of the character’s movement types that are based on muscle power.
 

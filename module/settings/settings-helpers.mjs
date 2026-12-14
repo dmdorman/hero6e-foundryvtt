@@ -445,11 +445,13 @@ export default class SettingsHelpers {
             onChange: async () => {
                 for (let actor of game.actors.contents) {
                     await actor.applyEncumbrancePenalty();
+                    await actor.applyStr0Penalty();
                 }
                 for (const scene of game.scenes.contents) {
                     for (const token of scene.tokens) {
                         if (!token.actorLink && token.actor) {
                             await token.actor.applyEncumbrancePenalty();
+                            await token.actor.applyStr0Penalty();
                         }
                     }
                 }

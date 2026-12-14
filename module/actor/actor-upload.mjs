@@ -97,6 +97,7 @@ export async function uploadActorFromXml(actor, xml, options = {}) {
         try {
             if (actor.id) {
                 await actor.applyEncumbrancePenalty();
+                await actor.applyStr0Penalty();
             }
             for (const token of actor.getActiveTokens()) {
                 token.document._prepareDetectionModes();
