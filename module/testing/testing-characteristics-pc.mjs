@@ -978,8 +978,6 @@ export function registerCharacteristicsPcTests(quench) {
                 }
 
                 describe("STR lift amount", function () {
-                    setQuenchTimeout(this, 20000);
-
                     describe("6e actor", function () {
                         let actor;
 
