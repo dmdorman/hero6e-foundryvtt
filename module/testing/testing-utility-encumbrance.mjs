@@ -1,7 +1,7 @@
 import {
     encumbranceDerivedState,
     encumbranceOffsetLevels,
-    encumbrancePenaltiesForPercent,
+    encumbrancePenaltyBandForPercent,
     encumbrancePercentCarried,
 } from "../utility/encumbrance.mjs";
 
@@ -19,19 +19,26 @@ const OFFSET_ROWS = Object.freeze([
 ]);
 
 /**
- * One actor state and the whole derived block the rule answers for it.
+ * One carried heft, one lift capacity, and the whole derived block the rule answers for them.
  *
- * The 5e and 6e rows at 60 percent differ only in the movement field: the rule states metres, and a 5e system
- * unit holds two of them.
+ * The percent is stated here as arithmetic on the two kilogram figures, so a row fails when the block reports a
+ * percent its own mass and lift do not answer. The 5e and 6e rows at 60 percent differ only in the movement field:
+ * the rule states metres, and a 5e system unit holds two of them.
+ *
+ * The two no-STR rows carry the load the percent rule cannot price: an empty load against no capacity answers 100,
+ * and 40 kg against no capacity answers Infinity. Both must answer 0 percent and no penalty.
  */
 const DERIVED_STATE_ROWS = Object.freeze([
     Object.freeze({
         title: "an unloaded 6e actor",
-        carriedMassKg: 0,
-        percentCarried: 0,
+        carriedHeft: Object.freeze({ mass: 0, weight: 0 }),
+        liftKg: 250,
+        actorIsStrengthBased: true,
         is5e: false,
         block: Object.freeze({
+            actorIsStrengthBased: true,
             carriedMassKg: 0,
+            carriedWeightLbs: 0,
             percent: 0,
             dcvPenalty: 0,
             dexRollPenalty: 0,
@@ -41,11 +48,14 @@ const DERIVED_STATE_ROWS = Object.freeze([
     }),
     Object.freeze({
         title: "a 6e actor at 60 percent",
-        carriedMassKg: 60,
-        percentCarried: 60,
+        carriedHeft: Object.freeze({ mass: 60, weight: 132.3 }),
+        liftKg: 100,
+        actorIsStrengthBased: true,
         is5e: false,
         block: Object.freeze({
+            actorIsStrengthBased: true,
             carriedMassKg: 60,
+            carriedWeightLbs: 132.3,
             percent: 60,
             dcvPenalty: -3,
             dexRollPenalty: -3,
@@ -55,11 +65,14 @@ const DERIVED_STATE_ROWS = Object.freeze([
     }),
     Object.freeze({
         title: "a 5e actor at 60 percent",
-        carriedMassKg: 60,
-        percentCarried: 60,
+        carriedHeft: Object.freeze({ mass: 150, weight: 330.7 }),
+        liftKg: 250,
+        actorIsStrengthBased: true,
         is5e: true,
         block: Object.freeze({
-            carriedMassKg: 60,
+            actorIsStrengthBased: true,
+            carriedMassKg: 150,
+            carriedWeightLbs: 330.7,
             percent: 60,
             dcvPenalty: -3,
             dexRollPenalty: -3,
@@ -69,14 +82,51 @@ const DERIVED_STATE_ROWS = Object.freeze([
     }),
     Object.freeze({
         title: "a 5e actor at 15 percent, where the rule gives no movement penalty",
-        carriedMassKg: 15,
-        percentCarried: 15,
+        carriedHeft: Object.freeze({ mass: 30, weight: 66.1 }),
+        liftKg: 200,
+        actorIsStrengthBased: true,
         is5e: true,
         block: Object.freeze({
-            carriedMassKg: 15,
+            actorIsStrengthBased: true,
+            carriedMassKg: 30,
+            carriedWeightLbs: 66.1,
             percent: 15,
             dcvPenalty: -1,
             dexRollPenalty: -1,
+            endCostPerTurn: 0,
+            movementPenaltyInSystemUnits: 0,
+        }),
+    }),
+    Object.freeze({
+        title: "an actor with no STR and no carried load",
+        carriedHeft: Object.freeze({ mass: 0, weight: 0 }),
+        liftKg: 0,
+        actorIsStrengthBased: false,
+        is5e: false,
+        block: Object.freeze({
+            actorIsStrengthBased: false,
+            carriedMassKg: 0,
+            carriedWeightLbs: 0,
+            percent: 0,
+            dcvPenalty: 0,
+            dexRollPenalty: 0,
+            endCostPerTurn: 0,
+            movementPenaltyInSystemUnits: 0,
+        }),
+    }),
+    Object.freeze({
+        title: "an actor with no STR that carries gear",
+        carriedHeft: Object.freeze({ mass: 40, weight: 88.2 }),
+        liftKg: 0,
+        actorIsStrengthBased: false,
+        is5e: true,
+        block: Object.freeze({
+            actorIsStrengthBased: false,
+            carriedMassKg: 40,
+            carriedWeightLbs: 88.2,
+            percent: 0,
+            dcvPenalty: 0,
+            dexRollPenalty: 0,
             endCostPerTurn: 0,
             movementPenaltyInSystemUnits: 0,
         }),
@@ -194,8 +244,9 @@ export function registerEncumbrancePenaltyTests(quench) {
                     for (const row of DERIVED_STATE_ROWS) {
                         it(`${row.title} derives the whole block`, function () {
                             const state = encumbranceDerivedState({
-                                carriedMassKg: row.carriedMassKg,
-                                percentCarried: row.percentCarried,
+                                carriedHeft: row.carriedHeft,
+                                liftKg: row.liftKg,
+                                actorIsStrengthBased: row.actorIsStrengthBased,
                                 is5e: row.is5e,
                             });
 
@@ -204,33 +255,33 @@ export function registerEncumbrancePenaltyTests(quench) {
                     }
                 });
 
-                describe("Percent carried to penalties", function () {
+                describe("Percent carried to a penalty band", function () {
                     for (const row of PENALTY_ROWS) {
                         it(`${row.percent}% carried answers DCV ${row.dcvPenalty}, DEX roll ${row.dexRollPenalty}, movement ${row.movementPenaltyInMeters} m, END ${row.endCostPerTurn} per turn`, function () {
-                            const penalties = encumbrancePenaltiesForPercent(row.percent);
+                            const band = encumbrancePenaltyBandForPercent(row.percent);
 
                             assert.equal(
-                                penalties.dcvPenalty,
+                                band.dcvPenalty,
                                 row.dcvPenalty,
-                                `${row.percent}% answered a DCV penalty of ${penalties.dcvPenalty}`,
+                                `${row.percent}% answered a DCV penalty of ${band.dcvPenalty}`,
                             );
 
                             assert.equal(
-                                penalties.dexRollPenalty,
+                                band.dexRollPenalty,
                                 row.dexRollPenalty,
-                                `${row.percent}% answered a DEX roll penalty of ${penalties.dexRollPenalty}`,
+                                `${row.percent}% answered a DEX roll penalty of ${band.dexRollPenalty}`,
                             );
 
                             assert.equal(
-                                penalties.movementPenaltyInMeters,
+                                band.movementPenaltyInMeters,
                                 row.movementPenaltyInMeters,
-                                `${row.percent}% answered a movement penalty of ${penalties.movementPenaltyInMeters} m`,
+                                `${row.percent}% answered a movement penalty of ${band.movementPenaltyInMeters} m`,
                             );
 
                             assert.equal(
-                                penalties.endCostPerTurn,
+                                band.endCostPerTurn,
                                 row.endCostPerTurn,
-                                `${row.percent}% answered an END cost of ${penalties.endCostPerTurn} per turn`,
+                                `${row.percent}% answered an END cost of ${band.endCostPerTurn} per turn`,
                             );
                         });
                     }

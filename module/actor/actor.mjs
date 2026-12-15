@@ -20,7 +20,7 @@ import { HeroObjectCacheMixin } from "../utility/cache.mjs";
 import { characteristicValueToDiceParts } from "../utility/damage.mjs";
 import {
     encumbranceOffsetLevels,
-    encumbrancePenaltiesForPercent,
+    encumbrancePenaltyBandForPercent,
     encumbrancePercentCarried,
 } from "../utility/encumbrance.mjs";
 import {
@@ -1950,11 +1950,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     /**
      * Lift capacity and running-throw distance for a STR amount.
      *
-     * Each branch is one row of the STR table: capacity in kilograms and the distance a running throw
-     * carries in metres. 5e adds the negative-STR rows. The throw comes back in system units, so a 5e
-     * actor answers half the metres: a 5e unit holds 2 metres and a 6e unit holds 1. `formatLiftKg`
-     * turns the capacity into the text the table prints.
-     *
      * @param {number} [str] - STR to look up. Defaults to this actor's current STR value.
      *
      * @returns {{liftKg: number, runningThrowMeters: number}} Capacity in kilograms, and the distance a
@@ -2222,20 +2217,20 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
         const maxStrengthPct = encumbrancePercentCarried({ carriedMassKg, liftKg });
 
-        const encumbrancePenalties = encumbrancePenaltiesForPercent(maxStrengthPct);
+        const encumbranceBand = encumbrancePenaltyBandForPercent(maxStrengthPct);
 
-        let dcvPenalty = Math.min(0, encumbrancePenalties.dcvPenalty + encumbranceOffsetLevels(this.items));
+        let dcvPenalty = Math.min(0, encumbranceBand.dcvPenalty + encumbranceOffsetLevels(this.items));
 
         // PH: FIXME: The encumbrance purchase offsets the DCV penalty only. No PSL type buys a DEX roll offset,
         //          so this penalty takes none until that purchase exists. WI-11 owns the edition rule and the 6e
         //          purchase that allows it.
-        const dexRollPenalty = encumbrancePenalties.dexRollPenalty;
+        const dexRollPenalty = encumbranceBand.dexRollPenalty;
 
         // Movement comes from the percent of capacity, so a Penalty Skill Level bought against encumbrance never
         // lowers it. Only the DCV penalty takes that offset.
         // A 5e actor stores its movement in inches, so the metres figure converts below. Every band entry is even,
         // so the halving is exact and needs no rounding rule.
-        const move = convertMetersToSystemUnits(encumbrancePenalties.movementPenaltyInMeters, this.is5e);
+        const move = convertMetersToSystemUnits(encumbranceBand.movementPenaltyInMeters, this.is5e);
 
         // Past capacity the percentage stops telling the player anything: it has no bound, and every band above
         // 90 percent costs the same. The effect says what it means instead.
@@ -3677,9 +3672,9 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
      */
     get encumbranceDisplay() {
         const metricUnits = game.settings.get(game.system.id, "metricUnits");
-        const carriedHeft = this.carriedHeft;
+        const encumbrance = this.system.encumbrance;
 
-        return (metricUnits ? carriedHeft.mass : carriedHeft.weight).toFixed(1);
+        return (metricUnits ? encumbrance.carriedMassKg : encumbrance.carriedWeightLbs).toFixed(1);
     }
 
     get netWorth() {

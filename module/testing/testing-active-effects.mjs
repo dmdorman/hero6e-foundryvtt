@@ -1,13 +1,49 @@
 import { _startIfIsAContinuingCharge, HeroSystem6eItem } from "../item/item.mjs";
 import { activeEffectChanges } from "../utility/active-effects.mjs";
 import { expireEffects, getPowerInfo } from "../utility/util.mjs";
-import { getAndSetGameSetting } from "../settings/settings-helpers.mjs";
-import { createQuenchActor, deleteQuenchActor, setQuenchTimeout } from "./quench-helper.mjs";
+import {
+    getAndSetGameSetting,
+    recomputeWeightDerivedData,
+    unlinkedTokenActors,
+} from "../settings/settings-helpers.mjs";
+import {
+    createQuenchActor,
+    createQuenchScene,
+    deleteQuenchActor,
+    deleteQuenchScenes,
+    setQuenchTimeout,
+} from "./quench-helper.mjs";
 import {
     getCharacteristicMaxFromActor,
     getCharacteristicValueFromActor,
     updateCharacteristicPropertiesOnActor,
 } from "./characteristic-assertions.mjs";
+
+/**
+ * Create one carried equipment item on an actor through the shipped XML import path.
+ *
+ * @param {HeroSystem6eActor} actor Actor to carry the item.
+ * @param {string} name Item name.
+ * @param {number} weightLbs Weight, in pounds.
+ *
+ * @returns {Promise<HeroSystem6eItem>} The created item.
+ */
+async function addCarriedWeight(actor, name, weightLbs) {
+    const chunk = `
+        <EQUIPMENT>
+            <POWER XMLID="EGOATTACK" ID="1709342586861" BASECOST="0.0" LEVELS="1"
+                ALIAS="Ego Attack" POSITION="17" MULTIPLIER="1.0" GRAPHIC="Burst"
+                COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes"
+                INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="${name}" USESTANDARDEFFECT="No"
+                QUANTITY="1" AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes" PRICE="0.0"
+                WEIGHT="${weightLbs}" CARRIED="Yes"/>
+        </EQUIPMENT>
+    `;
+
+    return HeroSystem6eItem.create(HeroSystem6eItem.itemDataFromXml(chunk, actor), {
+        parent: actor,
+    });
+}
 
 /**
  * Value an effect contributes to a characteristic's max.
@@ -600,7 +636,9 @@ export function registerItemActiveEffectSyncTests(quench) {
                         const derived = JSON.parse(JSON.stringify(freshActor.system.encumbrance));
 
                         assert.deepEqual(derived, {
+                            actorIsStrengthBased: true,
                             carriedMassKg: 0,
+                            carriedWeightLbs: 0,
                             percent: 0,
                             dcvPenalty: 0,
                             dexRollPenalty: 0,
@@ -621,7 +659,9 @@ export function registerItemActiveEffectSyncTests(quench) {
                         freshActor.prepareData();
 
                         assert.deepEqual(JSON.parse(JSON.stringify(freshActor.system.encumbrance)), {
+                            actorIsStrengthBased: true,
                             carriedMassKg: 0,
+                            carriedWeightLbs: 0,
                             percent: 0,
                             dcvPenalty: 0,
                             dexRollPenalty: 0,
@@ -639,6 +679,163 @@ export function registerItemActiveEffectSyncTests(quench) {
 
                         assert.strictEqual(freshActor.system.encumbrance, heldBlock);
                         assert.equal(heldBlock.percent, 0);
+                    });
+                });
+
+                describe("Derived Encumbrance State Without Strength", function () {
+                    let strengthlessActor = null;
+
+                    before(async function () {
+                        strengthlessActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "computer",
+                            name: "Encumbrance No Strength",
+                        });
+                    });
+
+                    after(async function () {
+                        await deleteQuenchActor({ quench: this, actor: strengthlessActor });
+                    });
+
+                    // Any load against no capacity answers Infinity, and an untouched block answers 0. Only gear on
+                    // the actor separates those two, so the weight below carries the whole claim.
+                    it("a computer that carries gear answers 0 percent and no penalty", async function () {
+                        assert.strictEqual(strengthlessActor.hasCharacteristic("STR"), false);
+
+                        await addCarriedWeight(strengthlessActor, "Server Rack", 40);
+
+                        const derived = strengthlessActor.system.encumbrance;
+
+                        assert.strictEqual(derived.carriedWeightLbs, 40, "the gear added no weight to the block");
+                        assert.closeTo(derived.carriedMassKg, 18.1436948, 1e-9);
+
+                        assert.strictEqual(derived.actorIsStrengthBased, false);
+                        assert.strictEqual(derived.percent, 0);
+                        assert.strictEqual(derived.dcvPenalty, 0);
+                        assert.strictEqual(derived.dexRollPenalty, 0);
+                        assert.strictEqual(derived.movementPenaltyInSystemUnits, 0);
+                        assert.strictEqual(derived.endCostPerTurn, 0);
+                    });
+                });
+
+                describe("Weight Derived Data Recompute", function () {
+                    let carriedActor = null;
+                    let linkedActor = null;
+                    let quenchScene = null;
+                    let unlinkedToken = null;
+                    let linkedToken = null;
+
+                    /**
+                     * Overwrite two derived figures so only a real recompute can put them back.
+                     *
+                     * @param {HeroSystem6eActor} actor Actor whose block to corrupt.
+                     */
+                    function corruptBlock(actor) {
+                        actor.system.encumbrance.percent = 0;
+                        actor.system.encumbrance.dcvPenalty = 0;
+                    }
+
+                    before(async function () {
+                        carriedActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
+                            name: "Recompute Probe",
+                        });
+
+                        await updateCharacteristicPropertiesOnActor(carriedActor, "STR", { value: 10 });
+
+                        await addCarriedWeight(carriedActor, "Field Anvil", 132.3);
+
+                        // Two separate source actors. A token actor copy keeps its source id, so one source shared
+                        // by both tokens would answer the same id for linked and unlinked alike.
+                        linkedActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
+                            name: "Recompute Linked",
+                        });
+
+                        quenchScene = await createQuenchScene({ quench: this });
+
+                        [unlinkedToken, linkedToken] = await quenchScene.createEmbeddedDocuments("Token", [
+                            { name: "Unlinked", actorId: carriedActor.id, actorLink: false, x: 0, y: 0 },
+                            { name: "Linked", actorId: linkedActor.id, actorLink: true, x: 100, y: 0 },
+                        ]);
+                    });
+
+                    after(async function () {
+                        await deleteQuenchScenes();
+
+                        await deleteQuenchActor({ quench: this, actor: carriedActor });
+
+                        await deleteQuenchActor({ quench: this, actor: linkedActor });
+                    });
+
+                    // 132.3 lb is 60 kg against the 100 kg lift STR 10 buys, so 60 percent and the -3 band.
+                    it("recomputes the block for a linked actor and for an unlinked token actor", async function () {
+                        corruptBlock(carriedActor);
+                        corruptBlock(unlinkedToken.actor);
+
+                        await recomputeWeightDerivedData([carriedActor, unlinkedToken.actor]);
+
+                        assert.equal(
+                            carriedActor.system.encumbrance.percent,
+                            60,
+                            `the linked actor block answered ${carriedActor.system.encumbrance.percent} percent`,
+                        );
+
+                        assert.equal(
+                            carriedActor.system.encumbrance.dcvPenalty,
+                            -3,
+                            `the linked actor block answered a DCV penalty of ${carriedActor.system.encumbrance.dcvPenalty}`,
+                        );
+
+                        assert.equal(
+                            unlinkedToken.actor.system.encumbrance.percent,
+                            60,
+                            `the unlinked token actor block answered ${unlinkedToken.actor.system.encumbrance.percent} percent`,
+                        );
+
+                        assert.equal(
+                            unlinkedToken.actor.system.encumbrance.dcvPenalty,
+                            -3,
+                            `the unlinked token actor block answered a DCV penalty of ${unlinkedToken.actor.system.encumbrance.dcvPenalty}`,
+                        );
+                    });
+
+                    it("writes the encumbrance effect for every actor it is given", async function () {
+                        await recomputeWeightDerivedData([carriedActor, unlinkedToken.actor]);
+
+                        const flag = game.system.id;
+                        const countFor = (actor) =>
+                            actor.effects.filter((fx) => Boolean(fx.flags?.[flag]?.encumbrance)).length;
+
+                        assert.equal(
+                            countFor(carriedActor),
+                            1,
+                            `the linked actor holds ${countFor(carriedActor)} effects`,
+                        );
+                        assert.equal(
+                            countFor(unlinkedToken.actor),
+                            1,
+                            `the unlinked token actor holds ${countFor(unlinkedToken.actor)} effects`,
+                        );
+                    });
+
+                    it("collects unlinked token actors and leaves linked ones out", function () {
+                        const collected = unlinkedTokenActors();
+
+                        assert.ok(
+                            collected.some((actor) => actor.id === unlinkedToken.actor.id),
+                            "an unlinked token actor was missing from the collection",
+                        );
+
+                        assert.ok(
+                            !collected.some((actor) => actor.id === linkedToken.actor.id),
+                            "a linked token's actor reached the unlinked token collection",
+                        );
                     });
                 });
 

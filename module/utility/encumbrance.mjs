@@ -15,7 +15,7 @@ import { convertMetersToSystemUnits } from "./units.mjs";
 /**
  * One band of the encumbrance rule.
  *
- * @typedef {object} EncumbrancePenalties
+ * @typedef {object} EncumbrancePenaltyBand
  * @property {number} minPercent Lowest percent of capacity this band answers.
  * @property {number} dcvPenalty Reduction to DCV. Never above 0.
  * @property {number} dexRollPenalty Reduction to DEX rolls. Never above 0.
@@ -33,7 +33,7 @@ import { convertMetersToSystemUnits } from "./units.mjs";
  * The rule states its bands up to 100 percent of capacity. A heavier load takes the top band, because the
  * gap above capacity is open work rather than a reason to answer nothing.
  *
- * @type {EncumbrancePenalties[]}
+ * @type {EncumbrancePenaltyBand[]}
  */
 const ENCUMBRANCE_PENALTIES = Object.freeze([
     Object.freeze({
@@ -129,48 +129,58 @@ export function encumbranceOffsetLevels(items) {
 }
 
 /**
- * Build the derived encumbrance block from figures the caller read off its actor.
+ * Build the derived encumbrance values.
  *
- * The block holds the rule's own figures, before any exception. `percentCarried` comes from
- * `encumbrancePercentCarried`, and the caller settles the uncomputable case before it calls this.
+ * @param {object} encumbranceInputs
+ * @param {{ mass: number, weight: number }} encumbranceInputs.carriedHeft Mass in kilograms and weight in
+ *                                          pounds, from `HeroSystem6eActor#carriedHeft`. Items author WEIGHT in
+ *                                          pounds, so the weight is a summed figure rather than a conversion.
+ * @param {number} encumbranceInputs.liftKg Capacity in kilograms, from the strength block.
+ * @param {boolean} encumbranceInputs.actorIsStrengthBased True when the actor has STR. Base, computer, and AI
+ *                                          actors answer false.
+ * @param {boolean} encumbranceInputs.is5e True when the actor stores movement in 5e inches.
  *
- * @param {object} options
- * @param {number} options.carriedMassKg Mass carried, in kilograms.
- * @param {number} options.percentCarried Percent of capacity. Never NaN.
- * @param {boolean} options.is5e True when the actor stores movement in 5e inches.
- *
- * @returns {object} The six derived fields, keyed as the encumbrance block holds them.
+ * @returns {object} The eight derived fields, keyed as the encumbrance block holds them.
  */
-export function encumbranceDerivedState({ carriedMassKg, percentCarried, is5e }) {
-    const penalties = encumbrancePenaltiesForPercent(percentCarried);
+export function encumbranceDerivedState({ carriedHeft, liftKg, actorIsStrengthBased, is5e }) {
+    let percentCarried = 0;
+
+    if (actorIsStrengthBased) {
+        percentCarried = encumbrancePercentCarried({ carriedMassKg: carriedHeft.mass, liftKg });
+    }
+
+    const band = encumbrancePenaltyBandForPercent(percentCarried);
 
     return {
-        carriedMassKg,
+        actorIsStrengthBased,
+        carriedMassKg: carriedHeft.mass,
+        carriedWeightLbs: carriedHeft.weight,
         percent: percentCarried,
-        dcvPenalty: penalties.dcvPenalty,
-        dexRollPenalty: penalties.dexRollPenalty,
-        endCostPerTurn: penalties.endCostPerTurn,
+        dcvPenalty: band.dcvPenalty,
+        dexRollPenalty: band.dexRollPenalty,
+        endCostPerTurn: band.endCostPerTurn,
         // Zero needs no conversion, and it is the common case. The conversion warns when it cannot
         // settle the edition, so an unloaded actor never reaches it.
         movementPenaltyInSystemUnits:
-            penalties.movementPenaltyInMeters === 0
-                ? 0
-                : convertMetersToSystemUnits(penalties.movementPenaltyInMeters, is5e),
+            band.movementPenaltyInMeters === 0 ? 0 : convertMetersToSystemUnits(band.movementPenaltyInMeters, is5e),
     };
 }
 
 /**
- * Answer the penalties one percent of lift capacity costs.
+ * Answer the penalty band one percent of lift capacity costs.
  *
- * The figures are the rule's own, before any offset. Penalty Skill Levels offset the DCV penalty and the
- * DEX roll penalty, and the caller applies that. The movement penalty and the END cost never take an
+ * The band holds the rule's own figures, before any offset. Penalty Skill Levels offset the DCV penalty and
+ * the DEX roll penalty, and the caller applies that. The movement penalty and the END cost never take an
  * offset, so they come from this call alone.
+ *
+ * Both editions share the band. The movement figure stays in metres, the unit the rule states it in, and
+ * each caller converts it to the units its actor stores.
  *
  * @param {number} percentCarried Percent of lift capacity, 0 or above.
  *
- * @returns {EncumbrancePenalties} The band that percent selects.
+ * @returns {EncumbrancePenaltyBand} The band that percent selects.
  */
-export function encumbrancePenaltiesForPercent(percentCarried) {
+export function encumbrancePenaltyBandForPercent(percentCarried) {
     let selected = ENCUMBRANCE_PENALTIES[0];
 
     for (const band of ENCUMBRANCE_PENALTIES) {

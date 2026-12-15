@@ -1718,7 +1718,7 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
 
                 case CONFIG.HERO.RANGE_TYPES.RANGE_BASED_ON_STR:
                     {
-                        const runningThrow = this.actor?.strDetails().runningThrowSystemUnits;
+                        const runningThrow = this.actor?.system?.strength.runningThrowSystemUnits;
                         content += ` Maximum Range (running throw based on STR) ${runningThrow}${getSystemDisplayUnits(
                             this.is5e,
                         )}.`;

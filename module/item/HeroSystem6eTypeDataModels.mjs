@@ -6,7 +6,7 @@ import {
     getFullyQualifiedEffectFormulaFromItem,
     getManeuverEffectWithPlaceholdersReplaced,
 } from "../utility/damage.mjs";
-import { encumbranceDerivedState, encumbrancePercentCarried } from "../utility/encumbrance.mjs";
+import { encumbranceDerivedState } from "../utility/encumbrance.mjs";
 import { roundFavorPlayerAwayFromZero } from "../utility/round.mjs";
 import { calculateVelocityInSystemUnits, convertCmToInches, convertKgToLbs } from "../utility/units.mjs";
 import { getPowerInfo, hdcTextNumberToNumeric, squelch } from "../utility/util.mjs";
@@ -2285,9 +2285,20 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
 
             // DERIVED VALUES - NOT PERSISTED
 
+            strength: new SchemaField(
+                {
+                    liftKg: new NumberField({ initial: 0, min: 0 }),
+                    liftLbs: new NumberField({ initial: 0, min: 0 }),
+                    runningThrowSystemUnits: new NumberField({ initial: 0, min: 0 }),
+                },
+                { persisted: false },
+            ),
+
             encumbrance: new SchemaField(
                 {
+                    actorIsStrengthBased: new BooleanField({ initial: false }),
                     carriedMassKg: new NumberField({ initial: 0, min: 0 }),
+                    carriedWeightLbs: new NumberField({ initial: 0, min: 0 }),
                     percent: new NumberField({ initial: 0, integer: true, min: 0 }),
                     dcvPenalty: new NumberField({ initial: 0, integer: true, max: 0 }),
                     dexRollPenalty: new NumberField({ initial: 0, integer: true, max: 0 }),
@@ -2304,6 +2315,7 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
 
         this._clearDerivedData();
 
+        this._prepareStrength();
         this._prepareEncumbrance();
     }
 
@@ -2330,25 +2342,38 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
     }
 
     /**
+     * Derive how much this actor can lift and how far it can throw.
+     */
+    _prepareStrength() {
+        if (!this.characteristics) {
+            return;
+        }
+
+        const strDetails = this.actor.strDetails();
+
+        this.strength.liftKg = strDetails.liftKg;
+        this.strength.liftLbs = convertKgToLbs(strDetails.liftKg);
+        this.strength.runningThrowSystemUnits = strDetails.runningThrowSystemUnits;
+    }
+
+    /**
      * Write the derived encumbrance block for this actor.
-     *
-     * The block holds the rule's own figures, before any exception. Penalty Skill Levels, the 5e movement halving,
-     * and a load above capacity belong to applyEncumbrancePenalty, which writes the ActiveEffect.
      */
     _prepareEncumbrance() {
         const actor = this.actor;
 
-        if (!this.characteristics || !actor.hasCharacteristic("STR")) {
+        if (!this.characteristics) {
             return;
         }
 
-        const carriedMassKg = actor.carriedHeft.mass;
-        const strValue = actor.getCharacteristic("str").value;
-        const liftKg = actor.strDetails(strValue).liftKg;
+        const derivedState = encumbranceDerivedState({
+            carriedHeft: actor.carriedHeft,
+            liftKg: this.strength.liftKg,
+            actorIsStrengthBased: actor.hasCharacteristic("STR"),
+            is5e: actor.is5e,
+        });
 
-        const percentCarried = encumbrancePercentCarried({ carriedMassKg, liftKg });
-
-        Object.assign(this.encumbrance, encumbranceDerivedState({ carriedMassKg, percentCarried, is5e: actor.is5e }));
+        Object.assign(this.encumbrance, derivedState);
     }
 
     #cachedParsedXml = new TimeClearedCache();
@@ -2371,17 +2396,6 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
     get actor() {
         return this.parent;
     }
-
-    // static migrateData(source) {
-    //     if (source.)
-    //     console.log(source);
-    //     return super.migrateData(source);
-    // }
-
-    // migrateDataSafe(source) {
-    //     console.log(source);
-    //     debugger;
-    // }
 
     debugModelProps() {
         try {

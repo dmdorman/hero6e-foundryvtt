@@ -1047,9 +1047,92 @@ export function registerCharacteristicsPcTests(quench) {
                     });
                 });
 
-                describe("Encumbrance", function () {
-                    setQuenchTimeout(this, 30000);
+                describe("Derived strength block", function () {
+                    // The cases above call strDetails with an explicit STR. These read the stored block, so
+                    // they fail when the prepare pass stops writing it or reads a different characteristic.
 
+                    describe("6e actor", function () {
+                        let actor = null;
+
+                        // One upload per test. The rung test writes STR, and a shared actor would carry that write
+                        // into whichever test ran next.
+                        beforeEach(async function () {
+                            actor = await createQuenchActor({
+                                quench: this,
+                                contents: PC_6E_ZERO_POINT_XML,
+                                is5e: false,
+                                actorType: "pc",
+                            });
+                        });
+
+                        afterEach(async function () {
+                            await deleteQuenchActor({ quench: this, actor: actor });
+                        });
+
+                        it("writes the strength block from the STR the actor was built with", function () {
+                            assert.deepEqual(JSON.parse(JSON.stringify(actor.system.strength)), {
+                                liftKg: 100,
+                                liftLbs: 220.46226218487757,
+                                runningThrowSystemUnits: 16,
+                            });
+                        });
+
+                        it("follows STR to the next rung", async function () {
+                            await actor.update({ "system.characteristics.str.value": 13 });
+
+                            assert.deepEqual(JSON.parse(JSON.stringify(actor.system.strength)), {
+                                liftKg: 150,
+                                liftLbs: 330.6933932773164,
+                                runningThrowSystemUnits: 20,
+                            });
+                        });
+
+                        it("never reaches _source", function () {
+                            assert.notProperty(actor._source.system, "strength");
+                        });
+                    });
+
+                    describe("5e actor", function () {
+                        let actor = null;
+
+                        before(async function () {
+                            actor = await createQuenchActor({
+                                quench: this,
+                                contents: PC_5E_SUPERHERO_SIMPLE_XML,
+                                is5e: true,
+                                actorType: "pc",
+                            });
+                        });
+
+                        after(async function () {
+                            await deleteQuenchActor({ quench: this, actor: actor });
+                        });
+
+                        // STR 0 is the rung where the 5e block has to overwrite the zeros the main ladder
+                        // leaves below STR 1. Each test states STR, so neither inherits the other's write.
+                        it("overwrites the ladder zeros at STR 0", async function () {
+                            await actor.update({ "system.characteristics.str.value": 0 });
+
+                            assert.deepEqual(JSON.parse(JSON.stringify(actor.system.strength)), {
+                                liftKg: 25,
+                                liftLbs: 55.11556554621939,
+                                runningThrowSystemUnits: 2,
+                            });
+                        });
+
+                        it("keeps a half system unit on the throw", async function () {
+                            await actor.update({ "system.characteristics.str.value": -24 });
+
+                            assert.deepEqual(JSON.parse(JSON.stringify(actor.system.strength)), {
+                                liftKg: 0.8,
+                                liftLbs: 1.7636980974790206,
+                                runningThrowSystemUnits: 0.5,
+                            });
+                        });
+                    });
+                });
+
+                describe("Encumbrance", function () {
                     // The three helpers below take an actor or an effect, so both editions share them.
                     // Nothing here branches on edition.
 
@@ -1156,6 +1239,13 @@ export function registerCharacteristicsPcTests(quench) {
 
                         it("lifts 100 kg, the capacity the weights below assume", async function () {
                             assert.strictEqual(actor.strDetails(actor.getCharacteristic("str").value).liftKg, 100);
+                        });
+
+                        it("stores carried weight in both units", async function () {
+                            await addCarriedWeight(actor, "Anvil", 50);
+
+                            assert.strictEqual(actor.system.encumbrance.carriedWeightLbs, 50);
+                            assert.closeTo(actor.system.encumbrance.carriedMassKg, 22.6796185, 1e-9);
                         });
 
                         it("the encumbrance effect tracks equipment the game updates", async function () {
