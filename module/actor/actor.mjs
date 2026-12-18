@@ -344,17 +344,23 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     }
 
     /**
+     * Open the per-preparation memo before anything can read it.
+     *
+     * `prepareBaseData` is the first hook of every data-preparation cycle, ahead of the initial Active Effect
+     * pass. Clearing here gives one store to the whole cycle: the initial pass, the derived recompute, and the
+     * final pass all share it.
+     */
+    prepareBaseData() {
+        super.prepareBaseData();
+
+        this._initializeCachedObjectData();
+    }
+
+    /**
      * Re-evaluates transient 5e derived maxima after active effects have been applied.
      */
     prepareDerivedData() {
         super.prepareDerivedData();
-
-        this._clearCachedObjectData();
-
-        this.composeMemoizableObjectFunction("analyzeEndurance");
-        this.composeMemoizableObjectFunction("getActorCharacterAndActivePoints");
-        this.composeMemoizableObjectFunction("getAutomatonItems");
-        this.composeMemoizableObjectFunction("getAutomatonSpecialPowers");
 
         // The 5e recompute below reads characteristic nodes, which may not exist yet mid-construction.
         if (!this.system?.characteristics) return;
@@ -364,8 +370,8 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
             // One effect-collection pass shared by the override + per-characteristic passes below;
             // allApplicableEffects() walks actor and item effects and prepareData runs on every
-            // update/render.
-            const maxChangesByKey = this._collectActiveEffectMaxChanges();
+            // update/render. Deferred-phase changes are held back because the final pass runs after this one.
+            const maxChangesByKey = this._withoutDeferredPhaseChanges(this._collectActiveEffectMaxChanges());
             const restoreFormulaSources = this._apply5eActiveEffectFormulaSourceOverrides(
                 characteristicInfo,
                 maxChangesByKey,
@@ -556,9 +562,8 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
      * these entries order and apply exactly like the natively applied changes they mirror.
      */
     _collectActiveEffectMaxChanges() {
-        // Memoized per data-preparation cycle (prepareDerivedData resets _lazy): hot-path callers
-        // (the 5e base getter, maxTitle, fullHealth) otherwise re-walk actor + item effects per access.
-        const lazy = (this._lazy ??= {});
+        // Memoized per data-preparation cycle (prepareBaseData initializes _lazy)
+        const lazy = this._lazy;
         if (lazy.maxChangesByKey) return lazy.maxChangesByKey;
 
         const byKey = new Map();
@@ -594,6 +599,33 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
         lazy.maxChangesByKey = byKey;
         return byKey;
+    }
+
+    /**
+     * Drop the changes that core applies after derived-data preparation.
+     *
+     * A change runs in the pass named by its phase, and prepareDerivedData sits between the passes. The 5e
+     * recompute replaces each max with its formula value plus the collected changes, so it has to carry exactly
+     * what the initial pass had already charged. A deferred change collected here is charged twice: once by the
+     * recompute and once by the pass that follows it.
+     *
+     * @param {Map<string, Array>} maxChangesByKey - Result of _collectActiveEffectMaxChanges.
+     *
+     * @returns {Map<string, Array>} A map holding only the initial-phase entries. A key whose entries are all
+     *                               deferred is absent.
+     */
+    _withoutDeferredPhaseChanges(maxChangesByKey) {
+        const initialOnly = new Map();
+
+        for (const [key, entries] of maxChangesByKey) {
+            const initialEntries = entries.filter((entry) => (entry.change.phase ?? "initial") === "initial");
+
+            if (initialEntries.length > 0) {
+                initialOnly.set(key, initialEntries);
+            }
+        }
+
+        return initialOnly;
     }
 
     /**
@@ -670,12 +702,20 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     }
 
     /**
-     * Clear all cached object data.
+     * Initialize all cached object data.
+     *
      * @internal
      */
-    _clearCachedObjectData() {
-        // Clear all the rest
+    _initializeCachedObjectData() {
         this._lazy = {};
+
+        // The carried-weight penalty is built on every allApplicableEffects() walk. Memoizing it holds the band
+        // measured in the initial pass, which is the band the encumbrance block publishes for the same pass.
+        this.composeMemoizableObjectFunction("_derivedEncumbranceEffect");
+        this.composeMemoizableObjectFunction("analyzeEndurance");
+        this.composeMemoizableObjectFunction("getActorCharacterAndActivePoints");
+        this.composeMemoizableObjectFunction("getAutomatonItems");
+        this.composeMemoizableObjectFunction("getAutomatonSpecialPowers");
     }
 
     /**
@@ -1089,14 +1129,14 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
         // A type change may result in the the STR characteristic being added or deleted.
         // PH: FIXME: Might it just be better to delete all active effects and rebuild them?
-        const staleEncumbranceIds = this.getEncumbrancePenaltyEffects().map((effect) => effect.id);
-        const staleStr0Ids = this.getStr0PenaltyEffects().map((effect) => effect.id);
-        const stalePenaltyIds = [...staleEncumbranceIds, ...staleStr0Ids];
+        // Only a persisted row can be deleted. The carried-weight penalty is built during data preparation and
+        // carries no id, so it needs no cleanup: the next preparation rebuilds it for the new actor type.
+        const stalePenaltyEffects = [...this.getEncumbrancePenaltyEffects(), ...this.getStr0PenaltyEffects()];
+        const stalePenaltyIds = stalePenaltyEffects.filter((effect) => effect.id !== null).map((effect) => effect.id);
 
         if (stalePenaltyIds.length > 0) {
             await this.deleteEmbeddedDocuments("ActiveEffect", stalePenaltyIds);
         }
-        await this.applyEncumbrancePenalty();
         await this.applyStr0Penalty();
     }
 
@@ -1166,10 +1206,9 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             this._apply5eCalculatedCharacteristics(changed);
         }
 
-        // Inventory weight and carrying capacity corrections
+        // Carrying capacity corrections
         // (deferred to a single end-of-upload run while the upload sweep is active)
         if (!this._uploadSweepActive && ("items" in changed || systemData.characteristics?.str)) {
-            await this.applyEncumbrancePenalty(changed);
             await this.applyStr0Penalty(changed);
         }
 
@@ -1325,6 +1364,94 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         }
 
         return true;
+    }
+
+    /**
+     * Handle a batch of embedded documents (e.g. "Items") created under this actor.
+     *
+     * @param {object} parent Document that owns the embedded collection the batch landed on.
+     * @param {string} embeddedName Name of the embedded collection the batch belongs to.
+     * @param {object[]} documents Documents the batch created.
+     * @param {string[]} ids Ids the batch created.
+     * @param {object} options Create options.
+     * @param {string} userId Acting user.
+     *
+     * @returns {Promise<void>} Resolves when the base hook resolves.
+     * @override
+     */
+    async _onCreateDescendantDocuments(parent, embeddedName, documents, ids, options, userId) {
+        await super._onCreateDescendantDocuments(parent, embeddedName, documents, ids, options, userId);
+
+        if (parent !== this || embeddedName !== "items") {
+            return;
+        }
+
+        this._recomputeStr0Penalty();
+    }
+
+    /**
+     * Handle a batch of embedded documents (e.g. "Items") updated under this actor.
+     *
+     * @param {object} parent Document that owns the embedded collection the batch landed on.
+     * @param {string} embeddedName Name of the embedded collection the batch belongs to.
+     * @param {object[]} documents Documents the batch changed.
+     * @param {string[]} changeIds Ids the batch changed.
+     * @param {object} options Update options.
+     * @param {string} userId Acting user.
+     *
+     * @returns {Promise<void>} Resolves when the base hook resolves.
+     * @override
+     */
+    async _onUpdateDescendantDocuments(parent, embeddedName, documents, changeIds, options, userId) {
+        await super._onUpdateDescendantDocuments(parent, embeddedName, documents, changeIds, options, userId);
+
+        if (parent !== this || embeddedName !== "items") {
+            return;
+        }
+
+        this._recomputeStr0Penalty();
+    }
+
+    /**
+     * Handle a batch of embedded documents (e.g. "Items") deleted under this actor.
+     *
+     * Only an item batch on this actor re-applies the STR 0 penalty. The hook also fires for effect batches, and
+     * for items nested inside this actor, and those return here.
+     *
+     * @param {object} parent Document that owns the embedded collection the batch landed on.
+     * @param {string} embeddedName Name of the embedded collection the batch belongs to.
+     * @param {object[]} documents Documents the batch deleted.
+     * @param {string[]} ids Ids the batch deleted.
+     * @param {object} options Delete options.
+     * @param {string} userId Acting user.
+     *
+     * @returns {Promise<void>} Resolves when the base hook resolves.
+     * @override
+     */
+    async _onDeleteDescendantDocuments(parent, embeddedName, documents, ids, options, userId) {
+        await super._onDeleteDescendantDocuments(parent, embeddedName, documents, ids, options, userId);
+
+        if (parent !== this || embeddedName !== "items") {
+            return;
+        }
+
+        this._recomputeStr0Penalty();
+    }
+
+    /**
+     * Re-apply the STR 0 penalty to this actor.
+     *
+     */
+    _recomputeStr0Penalty() {
+        if (this._uploadSweepActive) {
+            return;
+        }
+
+        // Handle the rejection here. Core does not await this hook, so a rejection that escapes would reach the
+        // window as an unhandled rejection, and Mocha would charge it to whichever test was running at that moment.
+        this.applyStr0Penalty().catch((error) => {
+            console.error(`${this.name}: could not re-apply the STR 0 penalty`, error);
+        });
     }
 
     _onUpdate(changed, options, userId) {
@@ -2172,10 +2299,122 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     /**
      * Get the encumbrance penalty ActiveEffects this actor holds.
      *
-     * @returns {ActiveEffect[]} The encumbrance penalty effects. Empty when the actor holds none.
+     * @returns {ActiveEffect[]} The encumbrance penalty effects. Empty when the actor carries no penalty.
      */
     getEncumbrancePenaltyEffects() {
-        return this.effects.filter((effect) => effect.flags?.[game.system.id]?.encumbrance);
+        return Array.from(this.allApplicableEffects()).filter((effect) => effect.flags?.[game.system.id]?.encumbrance);
+    }
+
+    /**
+     * Yield every ActiveEffect that applies to this actor, including the derived carried-weight penalty.
+     *
+     * The penalty is built here rather than written to the database. Data preparation runs on every client on
+     * every update, so the band follows the gear and the STR with no write, no ordering, and nothing to sweep.
+     *
+     * Persisted effects carrying the encumbrance flag are skipped. They are the rows this derivation replaces,
+     * and applying both would charge the penalty twice.
+     *
+     * @yields {ActiveEffect} One applicable effect at a time.
+     */
+    *allApplicableEffects() {
+        for (const effect of super.allApplicableEffects()) {
+            if (effect.flags?.[game.system.id]?.encumbrance) {
+                continue;
+            }
+
+            yield effect;
+        }
+
+        const carriedWeightPenalty = this._derivedEncumbranceEffect();
+
+        if (carriedWeightPenalty) {
+            yield carriedWeightPenalty;
+        }
+    }
+
+    /**
+     * Build the carried-weight penalty from this actor's derived data.
+     *
+     * The changes run in the initial phase, among the other additions. The priority sort charges additions
+     * before multiplications, so the STR 0 halving lands on the encumbered total. The 5e recompute carries
+     * initial-phase changes, so the recompute keeps the penalty rather than erasing it.
+     *
+     * Lift capacity comes from the same `strDetails()` call the strength block makes. Both read the current STR
+     * value before the current-value sync at the end of `prepareDerivedData`, so the band and the published
+     * encumbrance percent always agree.
+     *
+     * A Penalty Skill Level bought against encumbrance offsets the DCV penalty and never the movement penalty,
+     * because movement comes from the percent of capacity carried.
+     *
+     * @returns {HeroSystem6eActorActiveEffects|null} The penalty effect, or null when the actor carries no penalty.
+     */
+    _derivedEncumbranceEffect() {
+        // allApplicableEffects runs during document construction, before the characteristic nodes exist.
+        // Reading them there throws, so answer no penalty until the actor can be asked.
+        if (!this.system?.characteristics) {
+            return null;
+        }
+
+        // An actor with no STR cannot lift anything, so it is never encumbered. Giving one a penalty would
+        // encumber it permanently, and a 5e computer sits far below the -25 STR that would be needed.
+        if (!this.hasCharacteristic("STR")) {
+            return null;
+        }
+
+        const { liftKg } = this.strDetails();
+        const carriedMassKg = this.carriedHeft.mass;
+
+        const percentCarried = encumbrancePercentCarried({ carriedMassKg, liftKg });
+        const band = encumbrancePenaltyBandForPercent(percentCarried);
+        const dcvPenalty = Math.min(0, band.dcvPenalty + encumbranceOffsetLevels(this.items));
+
+        if (dcvPenalty === 0) {
+            return null;
+        }
+
+        // Past capacity the percentage says nothing useful: it has no bound and every band above 90 percent
+        // costs the same. The effect name states the condition instead.
+        const name = percentCarried > 100 ? "Over Encumbered" : `Encumbered ${percentCarried}%`;
+
+        const changes = [
+            {
+                key: "system.characteristics.dcv.max",
+                value: dcvPenalty,
+                mode: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
+            },
+        ];
+
+        // A 5e actor stores movement in inches
+        const movementPenalty = convertMetersToSystemUnits(band.movementPenaltyInMeters, this.is5e);
+        if (movementPenalty !== 0) {
+            for (const movementKey of ENCUMBERED_MOVEMENT_KEYS) {
+                changes.push({
+                    key: `system.characteristics.${movementKey}.max`,
+                    value: movementPenalty,
+                    mode: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
+                });
+            }
+        }
+
+        return new CONFIG.ActiveEffect.documentClass(
+            {
+                name: name,
+                img: `systems/${HEROSYS.module}/icons/encumbered.svg`,
+                statuses: ["encumbered"],
+                origin: this.uuid,
+                flags: {
+                    [game.system.id]: {
+                        encumbrance: true,
+                        dcvPenalty: dcvPenalty,
+                        dexRollPenalty: band.dexRollPenalty,
+                    },
+                },
+                changes: changes,
+            },
+            { parent: this },
+        );
     }
 
     /**
@@ -2188,135 +2427,29 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     }
 
     /**
-     * Write or clear the encumbrance penalty ActiveEffect.
+     * Write or clear the STR 0 penalty ActiveEffect.
      *
-     * The effect adds a DCV penalty and a movement penalty. Both come from the percent of lift
-     * capacity the actor carries. A Penalty Skill Level bought against encumbrance offsets the DCV
-     * penalty only, never the movement penalty.
+     * Calls serialize per actor. The write reads the penalty row, then creates or deletes it, and two passes that
+     * overlap both read the same row. The second delete then targets a row the first already removed, and the
+     * database answers `ActiveEffect "<id>" does not exist!`. An item batch reaches this method from the item's own
+     * update handler and from the actor's descendant hook at once, so the overlap is normal traffic.
      *
      * @param {object} [changed] Pending update delta from `_preUpdate`. Omit it to read the stored STR.
      *
-     * @returns {Promise<void>}
+     * @returns {Promise<void>} Resolves when this call's write has run, after any earlier write on this actor.
      */
-    async applyEncumbrancePenalty(changed) {
-        // Only 1 GM should do this
-        if (!game.users.activeGM?.isSelf) {
-            return;
-        }
+    async applyStr0Penalty(changed) {
+        const earlierWrite = this._str0PenaltyWrite ?? Promise.resolve();
 
-        // An actor without STR (e.g. computer, AI) cannot lift anything, so it cannot be encumbered otherwise it'd always be encumbered.
-        // Also, if it had a STR it would be well below -25 in 5e.
-        if (!this.hasCharacteristic("STR")) {
-            return;
-        }
+        // A failed earlier write must not block this one, so the chain resumes from a settled promise.
+        this._str0PenaltyWrite = earlierWrite.catch(() => {}).then(() => this._writeStr0Penalty(changed));
 
-        // During _preUpdate this.system still holds the pre-update value; prefer the pending one.
-        const strValue = changed?.system?.characteristics?.str?.value ?? this.getCharacteristic("str").value;
-        const { liftKg } = this.strDetails(strValue);
-        const carriedMassKg = this.carriedHeft.mass;
-
-        const maxStrengthPct = encumbrancePercentCarried({ carriedMassKg, liftKg });
-
-        const encumbranceBand = encumbrancePenaltyBandForPercent(maxStrengthPct);
-
-        let dcvPenalty = Math.min(0, encumbranceBand.dcvPenalty + encumbranceOffsetLevels(this.items));
-
-        // PH: FIXME: The encumbrance purchase offsets the DCV penalty only. No PSL type buys a DEX roll offset,
-        //          so this penalty takes none until that purchase exists. WI-11 owns the edition rule and the 6e
-        //          purchase that allows it.
-        const dexRollPenalty = encumbranceBand.dexRollPenalty;
-
-        // Movement comes from the percent of capacity, so a Penalty Skill Level bought against encumbrance never
-        // lowers it. Only the DCV penalty takes that offset.
-        // A 5e actor stores its movement in inches, so the metres figure converts below. Every band entry is even,
-        // so the halving is exact and needs no rounding rule.
-        const move = convertMetersToSystemUnits(encumbranceBand.movementPenaltyInMeters, this.is5e);
-
-        // Past capacity the percentage stops telling the player anything: it has no bound, and every band above
-        // 90 percent costs the same. The effect says what it means instead.
-        const name = maxStrengthPct > 100 ? "Over Encumbered" : `Encumbered ${maxStrengthPct}%`;
-        const prevActiveEffects = this.getEncumbrancePenaltyEffects();
-
-        // There should only be 1 encumbered effect, but with async loading we may have more
-        // Use the first one, get rid of the rest
-        for (let a = 1; a < prevActiveEffects.length; a++) {
-            await prevActiveEffects[a].delete();
-        }
-        const prevActiveEffect = prevActiveEffects?.[0];
-        if (dcvPenalty < 0 && prevActiveEffect?.flags?.[game.system.id]?.dcvPenalty != dcvPenalty) {
-            let activeEffect = {
-                name: name,
-                id: "encumbered",
-                img: `systems/${HEROSYS.module}/icons/encumbered.svg`,
-                statuses: ["encumbered"],
-
-                origin: this.uuid,
-                flags: {
-                    [game.system.id]: {
-                        dcvPenalty: dcvPenalty,
-                        dexRollPenalty: dexRollPenalty,
-                        encumbrance: true,
-                    },
-                },
-            };
-            const changes = [
-                {
-                    key: "system.characteristics.dcv.max",
-                    value: dcvPenalty,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-            ];
-
-            // Some penalties have no movement penalty.
-            // PH: FIXME: This is missing a number of forms of movements (and how would extra dimensional movement work anyways?).
-            //            Additionally, movement and characteristics is wrong for most of these types of movement.
-            // PH: FIXME: This is missing a modifier to DEX rolls
-            if (move !== 0) {
-                const movementChanges = ENCUMBERED_MOVEMENT_KEYS.map((movementKey) => ({
-                    key: `system.characteristics.${movementKey}.max`,
-                    value: move,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                }));
-
-                changes.push(...movementChanges);
-            }
-
-            activeEffect = foundry.utils.mergeObject(activeEffect, {
-                "system.changes": changes,
-            });
-
-            if (prevActiveEffect) {
-                //await prevActiveEffect.delete();
-                await prevActiveEffect.update({
-                    name: name,
-                    "system.changes": activeEffect.system?.changes,
-                    origin: activeEffect.origin,
-                    statuses: activeEffect.statuses,
-                    flags: activeEffect.flags,
-                });
-            } else {
-                await this.createEmbeddedDocuments("ActiveEffect", [activeEffect]);
-            }
-
-            // If we have control of this token, re-acquire to update movement types
-            const myToken = this.getActiveTokens()?.[0] || {};
-            if (canvas.tokens.controlled.find((token) => token.id === myToken.id)) {
-                myToken.release();
-                myToken.control();
-            }
-        }
-
-        if (dcvPenalty === 0 && prevActiveEffect) {
-            await prevActiveEffect.delete();
-        } else if (prevActiveEffect && prevActiveEffect.name !== name) {
-            await prevActiveEffect.update({ name: name });
-        }
+        return this._str0PenaltyWrite;
     }
 
     /**
-     * Write or clear the STR 0 penalty ActiveEffect.
+     * Write or clear the STR 0 penalty ActiveEffect. Serialize through `applyStr0Penalty` rather than calling
+     * this directly, so two passes cannot act on the same read of the penalty row.
      *
      * The effect halves DCV and every movement mode the edition declares. Density Increase shifts
      * the threshold: every doubling of mass above the 100 kg standard moves the penalty 5 STR
@@ -2326,7 +2459,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
      *
      * @returns {Promise<void>}
      */
-    async applyStr0Penalty(changed) {
+    async _writeStr0Penalty(changed) {
         // Only 1 GM should do this
         if (!game.users.activeGM?.isSelf) {
             return;

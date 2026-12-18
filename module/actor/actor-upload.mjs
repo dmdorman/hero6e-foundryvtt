@@ -96,7 +96,6 @@ export async function uploadActorFromXml(actor, xml, options = {}) {
         // upload, or the actor keeps stale encumbrance and token vision
         try {
             if (actor.id) {
-                await actor.applyEncumbrancePenalty();
                 await actor.applyStr0Penalty();
             }
             for (const token of actor.getActiveTokens()) {

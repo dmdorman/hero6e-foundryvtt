@@ -843,17 +843,12 @@ export function unlinkedTokenActors() {
 /**
  * Recompute weight-derived data and the carried penalties for the actors given.
  *
- * `prepareData` runs first because both penalty calls read the derived encumbrance block. A stale block answers a
- * stale band.
- *
  * @param {Actor[]} actors Actors to recompute. Pass unlinked token actors in this list.
  * @returns {Promise<void>} Resolves when every actor has been recomputed.
  */
 export async function recomputeWeightDerivedData(actors) {
     for (const actor of actors) {
-        actor.prepareData();
-
-        await actor.applyEncumbrancePenalty();
+        actor.reset();
 
         await actor.applyStr0Penalty();
     }

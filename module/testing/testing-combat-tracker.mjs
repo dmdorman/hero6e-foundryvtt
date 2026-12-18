@@ -44,7 +44,6 @@ function makeHarness({ actorDocuments, combatDocuments }) {
             // recalculation would rewrite the seeded SPD as 1 + DEX/10 on every prepareData
             { is5e: extra.is5e ?? false },
         );
-        actor.prepareData();
         // A drift between the seeded purchase and the figured formula would silently
         // skew every phase expectation downstream; fail loudly at the source instead
         if (extra.is5e === true && getCharacteristicMaxFromActor(actor, "SPD") !== spd) {
@@ -204,11 +203,6 @@ export function registerSpeedChartCombatValidationTests(quench) {
 
                     await testCombatDocument.createEmbeddedDocuments("Combatant", combatantData);
 
-                    testCombatDocument.combatants.forEach((c) => {
-                        c.actor?.prepareData();
-                        c.prepareData();
-                    });
-
                     // Begin the encounter state machine sequence
                     await testCombatDocument.startCombat();
 
@@ -344,11 +338,6 @@ export function registerSpeedChartCombatValidationTests(quench) {
 
                     await testCombatDocument.createEmbeddedDocuments("Combatant", combatantData);
 
-                    testCombatDocument.combatants.forEach((c) => {
-                        c.actor?.prepareData();
-                        c.prepareData();
-                    });
-
                     await testCombatDocument.startCombat();
 
                     // ─── STEP 1: INITIAL SEGMENT 12 RECONNAISSANCE ───
@@ -421,11 +410,6 @@ export function registerSpeedChartCombatValidationTests(quench) {
                     const combatantData = resetRoster.map((actor) => ({ actorId: actor.id }));
 
                     await testCombatDocument.createEmbeddedDocuments("Combatant", combatantData);
-
-                    testCombatDocument.combatants.forEach((c) => {
-                        c.actor?.prepareData();
-                        c.prepareData();
-                    });
 
                     // 🏁 INITIALIZATION: Combat transitions out of unstarted state into Round 1 Segment 12
                     await testCombatDocument.startCombat();
@@ -3183,8 +3167,6 @@ export function registerCombatTrackerFixValidationTests(quench) {
                         },
                         { parent: porter },
                     );
-
-                    await porter.applyEncumbrancePenalty();
 
                     expect(porter.system.encumbrance.endCostPerTurn, "the 90 percent band costs 4 END").to.equal(4);
 

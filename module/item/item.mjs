@@ -1393,16 +1393,6 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
             return;
         }
 
-        // During an upload these run once at the end: per-item runs churn the token UI,
-        // and concurrent unawaited encumbrance runs create duplicate encumbered effects.
-        if (this.actor && (this.type === "equipment" || this.system.XMLID === "PENALTY_SKILL_LEVELS")) {
-            // intentionally not using await, mostly because _onUpdate is not async
-            if (!this.actor._uploadSweepActive) {
-                this.actor.applyEncumbrancePenalty();
-                this.actor.applyStr0Penalty();
-            }
-        }
-
         // Update detection modes for SENSE items
         // Seems like a bit of a kluge.  There must be a better way.
         if (this.system.active !== undefined) {
@@ -2123,9 +2113,9 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
             }
         }
 
-        // DENSITYINCREASE can affect Encumbrance & Movements
+        // DENSITYINCREASE shifts the STR 0 threshold. The encumbrance band needs no call: it is derived during
+        // data preparation, which this write triggers.
         if (this.system.XMLID === "DENSITYINCREASE") {
-            await this.actor.applyEncumbrancePenalty();
             await this.actor.applyStr0Penalty();
         }
 

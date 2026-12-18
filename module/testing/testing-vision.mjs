@@ -193,8 +193,11 @@ export function registerVisionTests(quench) {
                             { name: invisibleActor.name, actorId: invisibleActor.id, x: 500, y: 0, actorLink: true },
                         ]);
 
-                        tokenDocA = createdTokens[0];
-                        tokenDocB = createdTokens[1];
+                        // createEmbeddedDocuments returns documents in collection order, not creation order. Match on
+                        // name so A is always the observer and B is always the invisible token.
+                        tokenDocA = createdTokens.find((token) => token.name === pcActor.name);
+
+                        tokenDocB = createdTokens.find((token) => token.name === invisibleActor.name);
                     });
 
                     after(async () => {

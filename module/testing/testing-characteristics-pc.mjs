@@ -1190,6 +1190,18 @@ export function registerCharacteristicsPcTests(quench) {
                         });
                     }
 
+                    /**
+                     * Wait until the derived encumbrance penalty is present on the actor.
+                     *
+                     * The penalty is derived during data preparation, so it appears when the item write lands.
+                     * The wait covers that round trip and nothing else.
+                     *
+                     * @param {HeroSystem6eActor} actor Actor to read.
+                     */
+                    async function waitForEncumbranceEffect(actor) {
+                        await waitUntil(() => Boolean(actor.getEncumbrancePenaltyEffects()[0]), 5000);
+                    }
+
                     describe("6e actor", function () {
                         /**
                          * The penalties each carried percentage puts on this actor.
@@ -1269,27 +1281,60 @@ export function registerCharacteristicsPcTests(quench) {
 
                         it("carried gear under 10 percent of the lift sets nothing", async function () {
                             await addCarriedWeight(actor, "Knife", 11);
-                            await actor.applyEncumbrancePenalty();
+
+                            // The derived block reporting the mass proves the write landed, so the missing effect
+                            // below is a claim about the band and not about a write that never arrived.
+                            await waitUntil(() => actor.system.encumbrance.carriedMassKg > 0, 5000);
 
                             assert.isUndefined(actor.getEncumbrancePenaltyEffects()[0]);
                         });
 
                         it("dropping the gear deletes the encumbrance effect", async function () {
                             const item = await addCarriedWeight(actor, "Anvil", 265);
-                            await actor.applyEncumbrancePenalty();
+                            await waitForEncumbranceEffect(actor);
                             assert.exists(actor.getEncumbrancePenaltyEffects()[0]);
 
-                            // HeroItem#_onUpdate calls the penalty itself and does not await, so wait for that run.
+                            // The actor item hook calls the penalty and does not await, so wait for that run.
                             await item.update({ "system.CARRIED": false });
                             await waitUntil(() => actor.getEncumbrancePenaltyEffects()[0] === undefined, 5000);
 
                             assert.isUndefined(actor.getEncumbrancePenaltyEffects()[0]);
                         });
 
+                        // The two cases below set up through an item write only, with no prepareData call.
+                        // A test that prepares by hand proves the derivation works, not that a write triggers it.
+                        it("creating carried gear applies the encumbrance effect", async function () {
+                            await addCarriedWeight(actor, "Load Block", 265);
+
+                            await waitUntil(() => Boolean(actor.getEncumbrancePenaltyEffects()[0]), 5000);
+
+                            assert.equal(
+                                actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dcvPenalty,
+                                -5,
+                                "creating carried gear left no encumbrance effect behind",
+                            );
+                        });
+
+                        it("deleting carried gear deletes the encumbrance effect", async function () {
+                            const item = await addCarriedWeight(actor, "Load Block", 265);
+
+                            await waitForEncumbranceEffect(actor);
+                            assert.exists(actor.getEncumbrancePenaltyEffects()[0]);
+
+                            await item.delete();
+
+                            await waitUntil(() => actor.getEncumbrancePenaltyEffects()[0] === undefined, 5000);
+
+                            assert.isUndefined(
+                                actor.getEncumbrancePenaltyEffects()[0],
+                                "deleting the carried gear left the encumbrance effect in place",
+                            );
+                        });
+
                         for (const penaltyCase of PENALTY_CASES) {
                             it(`${penaltyCase.pct} percent of a 100 kg lift answers DCV ${penaltyCase.dcvPenalty} and ${penaltyCase.penalties.length - 1} movement penalties`, async function () {
                                 await addCarriedWeight(actor, `Load ${penaltyCase.weightLbs}lb`, penaltyCase.weightLbs);
-                                await actor.applyEncumbrancePenalty();
+                                await waitForEncumbranceEffect(actor);
 
                                 const effect = actor.getEncumbrancePenaltyEffects()[0];
 
@@ -1305,7 +1350,7 @@ export function registerCharacteristicsPcTests(quench) {
                         it("a low lift capacity answers a proportional penalty, not the maximum penalty", async function () {
                             await actor.update({ "system.characteristics.str.value": 1 });
                             await addCarriedWeight(actor, "Bedroll", 7);
-                            await actor.applyEncumbrancePenalty();
+                            await waitForEncumbranceEffect(actor);
 
                             const effect = actor.getEncumbrancePenaltyEffects()[0];
 
@@ -1319,7 +1364,7 @@ export function registerCharacteristicsPcTests(quench) {
                         it("an actor that lifts nothing is heavily encumbered by one pound", async function () {
                             await actor.update({ "system.characteristics.str.value": -26 });
                             await addCarriedWeight(actor, "Coin purse", 1);
-                            await actor.applyEncumbrancePenalty();
+                            await waitForEncumbranceEffect(actor);
 
                             const effect = actor.getEncumbrancePenaltyEffects()[0];
 
@@ -1332,7 +1377,7 @@ export function registerCharacteristicsPcTests(quench) {
 
                         it("an actor that lifts nothing is at 100 percent while carrying nothing", async function () {
                             await actor.update({ "system.characteristics.str.value": -26 });
-                            await actor.applyEncumbrancePenalty();
+                            await waitForEncumbranceEffect(actor);
 
                             const effect = actor.getEncumbrancePenaltyEffects()[0];
 
@@ -1418,27 +1463,60 @@ export function registerCharacteristicsPcTests(quench) {
 
                         it("carried gear under 10 percent of the lift sets nothing", async function () {
                             await addCarriedWeight(actor, "Knife", 11);
-                            await actor.applyEncumbrancePenalty();
+
+                            // The derived block reporting the mass proves the write landed, so the missing effect
+                            // below is a claim about the band and not about a write that never arrived.
+                            await waitUntil(() => actor.system.encumbrance.carriedMassKg > 0, 5000);
 
                             assert.isUndefined(actor.getEncumbrancePenaltyEffects()[0]);
                         });
 
                         it("dropping the gear deletes the encumbrance effect", async function () {
                             const item = await addCarriedWeight(actor, "Anvil", 265);
-                            await actor.applyEncumbrancePenalty();
+                            await waitForEncumbranceEffect(actor);
                             assert.exists(actor.getEncumbrancePenaltyEffects()[0]);
 
-                            // HeroItem#_onUpdate calls the penalty itself and does not await, so wait for that run.
+                            // The actor item hook calls the penalty and does not await, so wait for that run.
                             await item.update({ "system.CARRIED": false });
                             await waitUntil(() => actor.getEncumbrancePenaltyEffects()[0] === undefined, 5000);
 
                             assert.isUndefined(actor.getEncumbrancePenaltyEffects()[0]);
                         });
 
+                        // The two cases below set up through an item write only, with no prepareData call.
+                        // A test that prepares by hand proves the derivation works, not that a write triggers it.
+                        it("creating carried gear applies the encumbrance effect", async function () {
+                            await addCarriedWeight(actor, "Load Block", 265);
+
+                            await waitUntil(() => Boolean(actor.getEncumbrancePenaltyEffects()[0]), 5000);
+
+                            assert.equal(
+                                actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dcvPenalty,
+                                -5,
+                                "creating carried gear left no encumbrance effect behind",
+                            );
+                        });
+
+                        it("deleting carried gear deletes the encumbrance effect", async function () {
+                            const item = await addCarriedWeight(actor, "Load Block", 265);
+
+                            await waitForEncumbranceEffect(actor);
+                            assert.exists(actor.getEncumbrancePenaltyEffects()[0]);
+
+                            await item.delete();
+
+                            await waitUntil(() => actor.getEncumbrancePenaltyEffects()[0] === undefined, 5000);
+
+                            assert.isUndefined(
+                                actor.getEncumbrancePenaltyEffects()[0],
+                                "deleting the carried gear left the encumbrance effect in place",
+                            );
+                        });
+
                         for (const penaltyCase of PENALTY_CASES) {
                             it(`${penaltyCase.pct} percent of a 100 kg lift answers DCV ${penaltyCase.dcvPenalty} and ${penaltyCase.penalties.length - 1} movement penalties`, async function () {
                                 await addCarriedWeight(actor, `Load ${penaltyCase.weightLbs}lb`, penaltyCase.weightLbs);
-                                await actor.applyEncumbrancePenalty();
+                                await waitForEncumbranceEffect(actor);
 
                                 const effect = actor.getEncumbrancePenaltyEffects()[0];
 
@@ -1454,7 +1532,7 @@ export function registerCharacteristicsPcTests(quench) {
                         it("a low lift capacity answers a proportional penalty, not the maximum penalty", async function () {
                             await actor.update({ "system.characteristics.str.value": -5 });
                             await addCarriedWeight(actor, "Bedroll", 11);
-                            await actor.applyEncumbrancePenalty();
+                            await waitForEncumbranceEffect(actor);
 
                             const effect = actor.getEncumbrancePenaltyEffects()[0];
 
@@ -1468,7 +1546,7 @@ export function registerCharacteristicsPcTests(quench) {
                         it("an actor that lifts nothing is heavily encumbered by one pound", async function () {
                             await actor.update({ "system.characteristics.str.value": -26 });
                             await addCarriedWeight(actor, "Coin purse", 1);
-                            await actor.applyEncumbrancePenalty();
+                            await waitForEncumbranceEffect(actor);
 
                             const effect = actor.getEncumbrancePenaltyEffects()[0];
 
@@ -1481,7 +1559,7 @@ export function registerCharacteristicsPcTests(quench) {
 
                         it("an actor that lifts nothing is at 100 percent while carrying nothing", async function () {
                             await actor.update({ "system.characteristics.str.value": -26 });
-                            await actor.applyEncumbrancePenalty();
+                            await waitForEncumbranceEffect(actor);
 
                             const effect = actor.getEncumbrancePenaltyEffects()[0];
 

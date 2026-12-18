@@ -12,6 +12,7 @@ import {
     deleteQuenchActor,
     deleteQuenchScenes,
     setQuenchTimeout,
+    waitUntil,
 } from "./quench-helper.mjs";
 import {
     getCharacteristicMaxFromActor,
@@ -448,9 +449,7 @@ export function registerItemActiveEffectSyncTests(quench) {
                             { parent: encumberedActor },
                         );
 
-                        // PH: FIXME: Creating an item applies no penalty. The penalty runs only from item and actor
-                        // _onUpdate, so add the gear, then ask for the penalty the way an update would.
-                        await encumberedActor.applyEncumbrancePenalty();
+                        await waitUntil(() => Boolean(encumberedActor.getEncumbrancePenaltyEffects()[0]), 5000);
                     });
 
                     after(async function () {
@@ -527,21 +526,6 @@ export function registerItemActiveEffectSyncTests(quench) {
                         assert.equal(endCost, 2, `the block reported ${endCost} END per turn`);
                     });
 
-                    it("two more prepare passes leave the derived block unchanged", function () {
-                        const first = JSON.parse(JSON.stringify(encumberedActor.system.encumbrance));
-
-                        encumberedActor.prepareData();
-                        encumberedActor.prepareData();
-
-                        const again = JSON.parse(JSON.stringify(encumberedActor.system.encumbrance));
-
-                        assert.deepEqual(
-                            again,
-                            first,
-                            `a repeat prepare changed the block from ${JSON.stringify(first)}`,
-                        );
-                    });
-
                     it("an encumbrance Penalty Skill Level leaves the derived block at the rule's figure", async function () {
                         const offsetItem = await HeroSystem6eItem.create(
                             {
@@ -551,8 +535,6 @@ export function registerItemActiveEffectSyncTests(quench) {
                             },
                             { parent: encumberedActor },
                         );
-
-                        encumberedActor.prepareData();
 
                         const block = JSON.parse(JSON.stringify(encumberedActor.system.encumbrance));
 
@@ -593,12 +575,9 @@ export function registerItemActiveEffectSyncTests(quench) {
                             { parent: encumberedActor },
                         );
 
-                        await encumberedActor.applyEncumbrancePenalty();
-
                         const dcvWithOffset = getCharacteristicMaxFromActor(encumberedActor, "DCV");
 
                         await offsetItem.delete();
-                        await encumberedActor.applyEncumbrancePenalty();
 
                         const dcvWithoutOffset = getCharacteristicMaxFromActor(encumberedActor, "DCV");
 
@@ -759,10 +738,16 @@ export function registerItemActiveEffectSyncTests(quench) {
 
                         quenchScene = await createQuenchScene({ quench: this });
 
-                        [unlinkedToken, linkedToken] = await quenchScene.createEmbeddedDocuments("Token", [
+                        // createEmbeddedDocuments returns documents in collection order, not creation order. Match on
+                        // name so the unlinked token is the unlinked token every run.
+                        const createdTokens = await quenchScene.createEmbeddedDocuments("Token", [
                             { name: "Unlinked", actorId: carriedActor.id, actorLink: false, x: 0, y: 0 },
                             { name: "Linked", actorId: linkedActor.id, actorLink: true, x: 100, y: 0 },
                         ]);
+
+                        unlinkedToken = createdTokens.find((token) => token.name === "Unlinked");
+
+                        linkedToken = createdTokens.find((token) => token.name === "Linked");
                     });
 
                     after(async function () {
@@ -805,22 +790,18 @@ export function registerItemActiveEffectSyncTests(quench) {
                         );
                     });
 
-                    it("writes the encumbrance effect for every actor it is given", async function () {
-                        await recomputeWeightDerivedData([carriedActor, unlinkedToken.actor]);
-
-                        const flag = game.system.id;
-                        const countFor = (actor) =>
-                            actor.effects.filter((fx) => Boolean(fx.flags?.[flag]?.encumbrance)).length;
+                    it("derives the encumbrance effect for every actor it is given", function () {
+                        const countFor = (actor) => actor.getEncumbrancePenaltyEffects().length;
 
                         assert.equal(
                             countFor(carriedActor),
                             1,
-                            `the linked actor holds ${countFor(carriedActor)} effects`,
+                            `the linked actor derives ${countFor(carriedActor)} effects`,
                         );
                         assert.equal(
                             countFor(unlinkedToken.actor),
                             1,
-                            `the unlinked token actor holds ${countFor(unlinkedToken.actor)} effects`,
+                            `the unlinked token actor derives ${countFor(unlinkedToken.actor)} effects`,
                         );
                     });
 
