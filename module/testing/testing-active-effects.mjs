@@ -940,6 +940,205 @@ export function registerItemActiveEffectSyncTests(quench) {
                         });
                     });
                 });
+
+                describe("STR 0 Penalty Effect", function () {
+                    /**
+                     * Movement keys the STR 0 halving emits in 6e.
+                     *
+                     * The lists are written out per edition, measured against the live tables on
+                     * 2026-12-19. Do not derive them from `CONFIG.HERO.movementPowers6e` or `...5e`:
+                     * a derived expectation stays green when the config table and the emitted rows
+                     * drift together.
+                     */
+                    const MOVEMENT_KEYS_6E = Object.freeze([
+                        "extradimensionalmovement",
+                        "flight",
+                        "ftl",
+                        "leaping",
+                        "running",
+                        "swimming",
+                        "swinging",
+                        "teleportation",
+                        "tunneling",
+                    ]);
+
+                    /**
+                     * Movement keys the STR 0 halving emits in 5e. 5e adds gliding.
+                     */
+                    const MOVEMENT_KEYS_5E = Object.freeze([
+                        "extradimensionalmovement",
+                        "flight",
+                        "ftl",
+                        "gliding",
+                        "leaping",
+                        "running",
+                        "swimming",
+                        "swinging",
+                        "teleportation",
+                        "tunneling",
+                    ]);
+
+                    const DCV_KEY = "system.characteristics.dcv.max";
+
+                    /**
+                     * The characteristic name a change key targets, so a wrong key shape reads as
+                     * wrong names in the diff rather than as an unreadable key list.
+                     *
+                     * @param {string} key A change key.
+                     * @returns {string} The name between the characteristic prefix and the field suffix.
+                     */
+                    const characteristicNameOfKey = (key) => {
+                        return key.replace("system.characteristics.", "").replace(".max", "");
+                    };
+
+                    const str0EffectOf = (actor) => {
+                        const effects = actor.getStr0PenaltyEffects();
+
+                        assert.strictEqual(effects.length, 1, `${actor.name}: expected exactly one STR 0 effect.`);
+
+                        return effects[0];
+                    };
+
+                    describe("6e pc at STR 0", function () {
+                        let actor6e = null;
+
+                        before(async function () {
+                            actor6e = await createQuenchActor({
+                                quench: this,
+                                is5e: false,
+                                actorType: "pc",
+                                img: "icons/svg/sword.svg",
+                                name: "STR0 Rows 6e",
+                            });
+                            await updateCharacteristicPropertiesOnActor(actor6e, "STR", { value: 0 });
+                        });
+
+                        after(async function () {
+                            await deleteQuenchActor({ quench: this, actor: actor6e });
+                        });
+
+                        it("holds one STR 0 effect with ten rows: DCV plus the nine movement keys of the 6e table", function () {
+                            const names = str0EffectOf(actor6e).system.changes.map((change) =>
+                                characteristicNameOfKey(change.key),
+                            );
+
+                            assert.deepStrictEqual(
+                                [...names].sort(),
+                                ["dcv", ...MOVEMENT_KEYS_6E].sort(),
+                                "The emitted row set changed against the 6e movement keys plus DCV.",
+                            );
+                        });
+
+                        it("every row is MULTIPLY with value 0.5", function () {
+                            for (const change of str0EffectOf(actor6e).system.changes) {
+                                assert.strictEqual(
+                                    change.type,
+                                    CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
+                                    `Row ${change.key} is not a MULTIPLY.`,
+                                );
+                                assert.strictEqual(change.value, 0.5, `Row ${change.key} does not halve.`);
+                            }
+                        });
+
+                        it("every row targets the max field of a characteristic", function () {
+                            for (const change of str0EffectOf(actor6e).system.changes) {
+                                assert.match(
+                                    change.key,
+                                    /^system\.characteristics\.[a-z]+\.max$/,
+                                    "A row key left the characteristic max shape.",
+                                );
+                            }
+
+                            assert.ok(
+                                str0EffectOf(actor6e).system.changes.some((change) => change.key === DCV_KEY),
+                                "DCV is missing from the row set.",
+                            );
+                        });
+
+                        it("the effect carries no statuses", function () {
+                            assert.strictEqual(
+                                str0EffectOf(actor6e).statuses.size,
+                                0,
+                                "Characterisation: NW-2 may give this effect a status, and this case flips on purpose.",
+                            );
+                        });
+
+                        it("one trigger, then a second trigger, still one effect", async function () {
+                            await updateCharacteristicPropertiesOnActor(actor6e, "STR", { value: 0 });
+
+                            assert.strictEqual(
+                                actor6e.getStr0PenaltyEffects().length,
+                                1,
+                                "The second run created a second effect: the already-present guard is gone.",
+                            );
+                        });
+                    });
+
+                    describe("5e pc at STR 0", function () {
+                        let actor5e = null;
+
+                        before(async function () {
+                            actor5e = await createQuenchActor({
+                                quench: this,
+                                is5e: true,
+                                actorType: "pc",
+                                img: "icons/svg/sword.svg",
+                                name: "STR0 Rows 5e",
+                            });
+                            await updateCharacteristicPropertiesOnActor(actor5e, "STR", { value: 0 });
+                        });
+
+                        after(async function () {
+                            await deleteQuenchActor({ quench: this, actor: actor5e });
+                        });
+
+                        it("holds one STR 0 effect with eleven rows: DCV plus the ten movement keys of the 5e table", function () {
+                            const names = str0EffectOf(actor5e).system.changes.map((change) =>
+                                characteristicNameOfKey(change.key),
+                            );
+
+                            assert.deepStrictEqual(
+                                [...names].sort(),
+                                ["dcv", ...MOVEMENT_KEYS_5E].sort(),
+                                "The emitted row set changed against the 5e movement keys plus DCV.",
+                            );
+                        });
+                    });
+
+                    describe("6e pc at STR 0 that drops to STR −10", function () {
+                        let actorCold = null;
+
+                        before(async function () {
+                            actorCold = await createQuenchActor({
+                                quench: this,
+                                is5e: false,
+                                actorType: "pc",
+                                img: "icons/svg/sword.svg",
+                                name: "STR0 Rows Cold 6e",
+                            });
+                            await updateCharacteristicPropertiesOnActor(actorCold, "STR", { value: 0 });
+                            await updateCharacteristicPropertiesOnActor(actorCold, "STR", { value: -10 });
+                        });
+
+                        after(async function () {
+                            await deleteQuenchActor({ quench: this, actor: actorCold });
+                        });
+
+                        it("keeps its rows at ×0.5 and holds no second effect", function () {
+                            const changes = str0EffectOf(actorCold).system.changes;
+
+                            for (const change of changes) {
+                                assert.strictEqual(change.value, 0.5, `Row ${change.key} moved off ×0.5 at STR −10.`);
+                            }
+
+                            assert.strictEqual(
+                                changes.length,
+                                1 + MOVEMENT_KEYS_6E.length,
+                                "The row count changed at STR −10.",
+                            );
+                        });
+                    });
+                });
             });
         },
         { displayName: "HERO: Item ActiveEffect Sync" },
