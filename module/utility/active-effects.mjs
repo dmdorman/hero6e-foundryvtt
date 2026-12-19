@@ -1,3 +1,4 @@
+import { FrozenSet } from "./freeze-helpers.mjs";
 import { roundFavorPlayerAwayFromZero } from "./round.mjs";
 
 /**
@@ -116,13 +117,45 @@ export function multiplyFavoringPlayer(current, delta) {
     return roundFavorPlayerAwayFromZero(current * delta);
 }
 
+// The single-halving rule is a combat-value rule. Movement and every other characteristic halve
+// again: a second halving on Running compounds instead of being dropped. The key shape is persisted
+// data, so the four combat values are named in full.
+const SINGLE_HALVING_CHARACTERISTIC_KEYS = new FrozenSet([
+    "system.characteristics.ocv.",
+    "system.characteristics.dcv.",
+    "system.characteristics.omcv.",
+    "system.characteristics.dmcv.",
+]);
+
 /**
- * Drops the redundant halving changes from a change list, in place.
+ * Whether a change key targets one of the four combat values, the only characteristics that halve once.
  *
- * Halved conditions do not stack: a character who is both Prone and Grabbed is at 1/2 DCV, not 1/4.
- * The most severe fraction wins outright (an x1/4 supersedes an x1/2 rather than compounding with
- * it), so among same-key MULTIPLY changes below x1 only the lowest survives. Multipliers of x1 or
- * more are not halvings — an x2 doubling has to stack normally and must never be deduped away.
+ * @param {string} key A change key, shaped `system.characteristics.<name>.<field>`.
+ * @returns {boolean} True when the named characteristic is a combat value.
+ */
+function isSingleHalvingCharacteristic(key) {
+    if (typeof key !== "string") {
+        return false;
+    }
+
+    for (const characteristicPrefix of SINGLE_HALVING_CHARACTERISTIC_KEYS) {
+        if (key.startsWith(characteristicPrefix)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Drops the redundant halving changes from a change list, in place. The single-halving rule covers
+ * only the four combat values (OCV, DCV, OMCV, DMCV); every other characteristic halves again.
+ *
+ * On a combat value, halved conditions do not stack: a character who is both Prone and Grabbed is
+ * at 1/2 DCV, not 1/4. The most severe fraction wins outright (an x1/4 supersedes an x1/2 rather
+ * than compounding with it), so among same-key MULTIPLY changes below x1 only the lowest survives.
+ * Multipliers of x1 or more are not halvings — an x2 doubling has to stack normally and must never
+ * be deduped away.
  *
  * Survivors keep their position so the caller's priority ordering is untouched.
  * @template T - Declare this before the `@param` tags that use it. A `@template` placed after a
@@ -155,8 +188,10 @@ export function removeRedundantHalvingChanges(
         const value = halvingOf(entry);
         if (value === null) continue;
 
-        halvingEntries.add(entry);
         const key = changeKeyOf(entry);
+        if (!isSingleHalvingCharacteristic(key)) continue;
+
+        halvingEntries.add(entry);
         const mostSevere = halvingsByKey.get(key);
         if (!mostSevere || value < mostSevere.value) halvingsByKey.set(key, { entry, value });
     }

@@ -965,6 +965,79 @@ export function registerStatusEffectsLogicTests(quench) {
                     });
                 });
 
+                // Movement is not a combat value. The single-halving rule covers only the four CV
+                // characteristics, so movement halvings compound instead of collapsing to one.
+                describe("Movement Halving", function () {
+                    let quenchActor = null;
+                    let naturalRunningMax = 0;
+
+                    const runningChange = (value, type) => ({
+                        key: "system.characteristics.running.max",
+                        value,
+                        type,
+                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY[type.toUpperCase()],
+                    });
+
+                    const applyRunningChanges = (changes) =>
+                        quenchActor.createEmbeddedDocuments("ActiveEffect", [
+                            {
+                                name: "_Quench_Movement_Changes",
+                                system: {
+                                    changes,
+                                },
+                            },
+                        ]);
+
+                    before(async function () {
+                        quenchActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
+                            img: "icons/svg/mystery-man.svg",
+                            name: "Movement Halving",
+                        });
+                        naturalRunningMax = getCharacteristicMaxFromActor(quenchActor, "running");
+                        assert.ok(naturalRunningMax > 0, "Actor starts with a positive Running max.");
+                    });
+
+                    afterEach(async function () {
+                        await quenchActor?.deleteEmbeddedDocuments(
+                            "ActiveEffect",
+                            quenchActor.effects.map((effect) => effect.id),
+                        );
+                    });
+
+                    after(async function () {
+                        await deleteQuenchActor({ quench: this, actor: quenchActor });
+                    });
+
+                    it("Two movement halvings compound", async function () {
+                        await applyRunningChanges([
+                            runningChange(0.5, CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY),
+                            runningChange(0.5, CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY),
+                        ]);
+
+                        assert.strictEqual(
+                            getCharacteristicMaxFromActor(quenchActor, "running"),
+                            roundFavorPlayerAwayFromZero(roundFavorPlayerAwayFromZero(naturalRunningMax * 0.5) * 0.5),
+                            "Both x1/2 applied: movement is not deduped to a single halving.",
+                        );
+                    });
+
+                    it("Movement halvings of different severity compound", async function () {
+                        await applyRunningChanges([
+                            runningChange(0.5, CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY),
+                            runningChange(0.25, CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY),
+                        ]);
+
+                        assert.strictEqual(
+                            getCharacteristicMaxFromActor(quenchActor, "running"),
+                            roundFavorPlayerAwayFromZero(roundFavorPlayerAwayFromZero(naturalRunningMax * 0.5) * 0.25),
+                            "The x1/2 applied, then the x1/4: movement halvings stack in order.",
+                        );
+                    });
+                });
+
                 // Last in the batch on purpose: it must run after every describe above that could
                 // mutate a shared template in place.
                 describe("Status Effect Template Immutability", function () {
