@@ -444,6 +444,16 @@ export async function migrateWorld() {
         async (entry) => await updateFullHealthMacros_5_0_5(entry),
     );
 
+    // 5.0.7 derives the carried-weight penalty on every load. A stored encumbrance row charges
+    // nothing, because the allApplicableEffects override skips it, so delete the rows for every type.
+    await migrateToVersion(
+        "5.0.7",
+        lastMigration,
+        getAllActorsInGame(),
+        "stored encumbrance effects",
+        async (actor) => await removeStoredEncumbranceEffects_5_0_7(actor),
+    );
+
     // Placeholder for notifying GM of items missing XMLID
     // await migrateToVersion(
     //     game.system.version,
@@ -874,6 +884,25 @@ async function removeStrPenaltiesFromTypesWithoutStr_5_0_4(actor) {
 
     if (penaltyIds.length !== 0) {
         return actor.deleteEmbeddedDocuments("ActiveEffect", penaltyIds, { render: false });
+    }
+}
+
+/**
+ * Delete stored ActiveEffect rows carrying the encumbrance flag, from every actor type.
+ *
+ * The derived penalty replaced the stored write, and the allApplicableEffects override skips stored
+ * rows, so each row is inert until this deletes it. STR 0 rows keep their flag and stay: that
+ * penalty is still a persisted write.
+ *
+ * @param {HeroSystem6eActor} actor Actor to clean. An unlinked token actor works the same way.
+ */
+async function removeStoredEncumbranceEffects_5_0_7(actor) {
+    const encumbranceIds = actor.effects
+        .filter((effect) => effect.flags?.[game.system.id]?.encumbrance)
+        .map((effect) => effect.id);
+
+    if (encumbranceIds.length !== 0) {
+        return actor.deleteEmbeddedDocuments("ActiveEffect", encumbranceIds, { render: false });
     }
 }
 
