@@ -616,6 +616,7 @@ export function registerItemActiveEffectSyncTests(quench) {
 
                         assert.deepEqual(derived, {
                             actorIsStrengthBased: true,
+                            strengthTooLow: false,
                             carriedMassKg: 0,
                             carriedWeightLbs: 0,
                             percent: 0,
@@ -634,11 +635,13 @@ export function registerItemActiveEffectSyncTests(quench) {
                         freshActor.system.encumbrance.percent = 55;
                         freshActor.system.encumbrance.dcvPenalty = -3;
                         freshActor.system.encumbrance.dexRollPenalty = -3;
+                        freshActor.system.encumbrance.strengthTooLow = true;
 
                         freshActor.prepareData();
 
                         assert.deepEqual(JSON.parse(JSON.stringify(freshActor.system.encumbrance)), {
                             actorIsStrengthBased: true,
+                            strengthTooLow: false,
                             carriedMassKg: 0,
                             carriedWeightLbs: 0,
                             percent: 0,

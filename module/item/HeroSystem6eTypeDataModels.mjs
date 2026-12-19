@@ -2297,6 +2297,7 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
             encumbrance: new SchemaField(
                 {
                     actorIsStrengthBased: new BooleanField({ initial: false }),
+                    strengthTooLow: new BooleanField({ initial: false }),
                     carriedMassKg: new NumberField({ initial: 0, min: 0 }),
                     carriedWeightLbs: new NumberField({ initial: 0, min: 0 }),
                     percent: new NumberField({ initial: 0, integer: true, min: 0 }),
