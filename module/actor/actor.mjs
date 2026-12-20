@@ -16,6 +16,12 @@ import {
     removeRedundantHalvingChanges,
 } from "../utility/active-effects.mjs";
 import { Attack, actionToJSON } from "../utility/attack.mjs";
+import {
+    DERIVED_HEIGHT_TYPES,
+    NO_HEIGHT_TYPES,
+    NO_WEIGHT_TYPES,
+    vehicleDimensionMeters,
+} from "../utility/body-measurements.mjs";
 import { HeroObjectCacheMixin } from "../utility/cache.mjs";
 import { characteristicValueToDiceParts } from "../utility/damage.mjs";
 import {
@@ -122,6 +128,8 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         // characteristic values are preserved for drag/drop and imported actors.
         this._preparePreCreateCharacteristics(data, actorChanges);
 
+        this._preparePreCreateBodyMeasurements(data, actorChanges);
+
         // Fold the generated setup + characteristic objects into the transient document source.
         this.updateSource(actorChanges);
 
@@ -138,6 +146,36 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
         // For debugging purposes
         window.actor = this;
+    }
+
+    /**
+     * Clears the body fields the actor type's rule stores no figure in. Weight and height that a type
+     * does store arrive from the schema initial or the incoming data; every derived figure answers at
+     * prepare.
+     *
+     * @param {object} data - Raw incoming creation data payload object.
+     * @param {object} actorChanges - The pending source mutation payload.
+     */
+    _preparePreCreateBodyMeasurements(data, actorChanges) {
+        const storesNoWeight = NO_WEIGHT_TYPES.has(this.type);
+
+        const storesNoHeight = NO_HEIGHT_TYPES.has(this.type) || DERIVED_HEIGHT_TYPES.has(this.type);
+
+        if (!storesNoWeight && !storesNoHeight) {
+            return;
+        }
+
+        actorChanges.system ??= {};
+        actorChanges.system.CHARACTER ??= {};
+        actorChanges.system.CHARACTER.CHARACTER_INFO ??= {};
+
+        if (storesNoWeight) {
+            actorChanges.system.CHARACTER.CHARACTER_INFO.WEIGHT = null;
+        }
+
+        if (storesNoHeight) {
+            actorChanges.system.CHARACTER.CHARACTER_INFO.HEIGHT = null;
+        }
     }
 
     /**
@@ -1502,10 +1540,11 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
                       body: 0,
                   }
                 : {
-                      length: 0,
-                      width: 0,
-                      height: 0,
-                      volume: 0,
+                      // Length, width, and height in metres; volume in cubic metres.
+                      length: vehicleDimensionMeters(_size),
+                      width: vehicleDimensionMeters(_size),
+                      height: vehicleDimensionMeters(_size),
+                      volume: Math.pow(vehicleDimensionMeters(_size), 3),
                       dcv: -Math.floor((_size * 2) / 3),
                       mass: 0,
                       str: _size * 5,

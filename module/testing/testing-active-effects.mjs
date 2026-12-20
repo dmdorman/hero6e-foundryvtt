@@ -1,5 +1,6 @@
 import { _startIfIsAContinuingCharge, HeroSystem6eItem } from "../item/item.mjs";
 import { activeEffectChanges } from "../utility/active-effects.mjs";
+import { convertCmToInches, convertKgToLbs } from "../utility/units.mjs";
 import { expireEffects, getPowerInfo } from "../utility/util.mjs";
 import {
     getAndSetGameSetting,
@@ -40,6 +41,36 @@ async function addCarriedWeight(actor, name, weightLbs) {
                 WEIGHT="${weightLbs}" CARRIED="Yes"/>
         </EQUIPMENT>
     `;
+
+    return HeroSystem6eItem.create(HeroSystem6eItem.itemDataFromXml(chunk, actor), {
+        parent: actor,
+    });
+}
+
+/**
+ * Add one body-affecting power to the actor.
+ *
+ * @param {HeroSystem6eActor} actor Actor receiving the power.
+ * @param {string} xmlid One of DENSITYINCREASE, GROWTH, SHRINKING.
+ * @param {object} options
+ * @param {number} options.levels LEVELS written on the power.
+ * @param {string} options.category 6e Growth OPTIONID, for example "HUGE". Pass the empty string for
+ *                                   the powers without options.
+ * @param {string} options.name Fixture name.
+ *
+ * @returns {Promise<HeroSystem6eItem>} The created item.
+ */
+async function addBodyAffectingPower(actor, xmlid, { levels, category, name }) {
+    const option = category ? ` OPTION="${category}" OPTIONID="${category}" OPTION_ALIAS="${category}"` : "";
+
+    // A bare POWER makes an item of type power. The EQUIPMENT wrapper would make type equipment,
+    // and an equipment item answers isActive false, so the body-affecting filter would skip it.
+    const chunk = `
+        <POWER XMLID="${xmlid}" ID="1709342586870" BASECOST="0.0" LEVELS="${levels}"
+            ALIAS="${name}" POSITION="17" MULTIPLIER="1.0" GRAPHIC="Burst"
+            COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes"${option}
+            INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="${name}" QUANTITY="1"
+            AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes"/>`;
 
     return HeroSystem6eItem.create(HeroSystem6eItem.itemDataFromXml(chunk, actor), {
         parent: actor,
@@ -617,6 +648,12 @@ export function registerItemActiveEffectSyncTests(quench) {
                         assert.deepEqual(derived, {
                             actorIsStrengthBased: true,
                             strengthTooLow: false,
+                            massExponent: 0,
+                            bodyMassKg: 100,
+                            heightMultiplier: 1,
+                            heightMetres: 2,
+                            widthMetres: 1,
+                            reachSystemUnits: 0,
                             carriedMassKg: 0,
                             carriedWeightLbs: 0,
                             percent: 0,
@@ -642,6 +679,12 @@ export function registerItemActiveEffectSyncTests(quench) {
                         assert.deepEqual(JSON.parse(JSON.stringify(freshActor.system.encumbrance)), {
                             actorIsStrengthBased: true,
                             strengthTooLow: false,
+                            massExponent: 0,
+                            bodyMassKg: 100,
+                            heightMultiplier: 1,
+                            heightMetres: 2,
+                            widthMetres: 1,
+                            reachSystemUnits: 0,
                             carriedMassKg: 0,
                             carriedWeightLbs: 0,
                             percent: 0,
@@ -661,6 +704,358 @@ export function registerItemActiveEffectSyncTests(quench) {
 
                         assert.strictEqual(freshActor.system.encumbrance, heldBlock);
                         assert.equal(heldBlock.percent, 0);
+                    });
+                });
+
+                describe("Derived Body Mass and Strength Threshold", function () {
+                    let hugeActor = null;
+                    let shrunkActor = null;
+                    let denseActor = null;
+
+                    before(async function () {
+                        hugeActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
+                            name: "Body Mass Huge",
+                        });
+                        await updateCharacteristicPropertiesOnActor(hugeActor, "STR", { value: 45 });
+                        await hugeActor.update({ "system.CHARACTER.CHARACTER_INFO.WEIGHT": convertKgToLbs(100) });
+                        await addBodyAffectingPower(hugeActor, "GROWTH", {
+                            levels: 0,
+                            category: "HUGE",
+                            name: "Huge Growth Quench",
+                        });
+
+                        shrunkActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
+                            name: "Body Mass Shrunk",
+                        });
+                        await updateCharacteristicPropertiesOnActor(shrunkActor, "STR", { value: 0 });
+                        await shrunkActor.update({ "system.CHARACTER.CHARACTER_INFO.WEIGHT": convertKgToLbs(100) });
+                        await addBodyAffectingPower(shrunkActor, "SHRINKING", {
+                            levels: 1,
+                            category: "",
+                            name: "One Shrink Quench",
+                        });
+
+                        denseActor = await createQuenchActor({
+                            quench: this,
+                            is5e: true,
+                            actorType: "pc",
+                            name: "Body Mass Dense 5e",
+                        });
+                        await updateCharacteristicPropertiesOnActor(denseActor, "STR", { value: 0 });
+                        await addBodyAffectingPower(denseActor, "DENSITYINCREASE", {
+                            levels: 1,
+                            category: "",
+                            name: "One Density Quench",
+                        });
+                    });
+
+                    after(async function () {
+                        await deleteQuenchActor({ quench: this, actor: hugeActor });
+                        await deleteQuenchActor({ quench: this, actor: shrunkActor });
+                        await deleteQuenchActor({ quench: this, actor: denseActor });
+                    });
+
+                    it("6e Huge answers exponent 9, 51,200 kg, height x8, 16 m, width 8 m, reach 7", function () {
+                        const derived = hugeActor.system.encumbrance;
+
+                        assert.strictEqual(derived.massExponent, 9);
+                        assert.strictEqual(derived.bodyMassKg, 51200);
+                        assert.strictEqual(derived.heightMultiplier, 8);
+                        assert.strictEqual(derived.heightMetres, 16);
+                        assert.strictEqual(derived.widthMetres, 8);
+                        assert.strictEqual(derived.reachSystemUnits, 7);
+                    });
+
+                    it("STR 45 at the Huge threshold answers strengthTooLow true", function () {
+                        assert.strictEqual(hugeActor.system.encumbrance.strengthTooLow, true);
+                    });
+
+                    it("STR 46 above the Huge threshold answers strengthTooLow false", async function () {
+                        await updateCharacteristicPropertiesOnActor(hugeActor, "STR", { value: 46 });
+
+                        assert.strictEqual(hugeActor.system.encumbrance.strengthTooLow, false);
+                    });
+
+                    it("6e one Shrinking level answers exponent -3, 12.5 kg, height x0.5, 1 m, width 0.5 m, reach 0", function () {
+                        const derived = shrunkActor.system.encumbrance;
+
+                        assert.strictEqual(derived.massExponent, -3);
+                        assert.strictEqual(derived.bodyMassKg, 12.5);
+                        assert.strictEqual(derived.heightMultiplier, 0.5);
+                        assert.strictEqual(derived.heightMetres, 1);
+                        assert.strictEqual(derived.widthMetres, 0.5);
+                        assert.strictEqual(derived.reachSystemUnits, 0);
+                    });
+
+                    it("STR 0 with one Shrinking level answers strengthTooLow false", function () {
+                        assert.strictEqual(shrunkActor.system.encumbrance.strengthTooLow, false);
+                    });
+
+                    it("5e one Density Increase level at STR 0 answers exponent 1 and strengthTooLow true", function () {
+                        const derived = denseActor.system.encumbrance;
+
+                        assert.strictEqual(derived.massExponent, 1);
+                        assert.strictEqual(derived.strengthTooLow, true);
+                    });
+
+                    it("prepare three times answers one block", function () {
+                        const once = JSON.parse(JSON.stringify(hugeActor.system.encumbrance));
+
+                        hugeActor.prepareData();
+                        hugeActor.prepareData();
+                        hugeActor.prepareData();
+
+                        assert.deepEqual(JSON.parse(JSON.stringify(hugeActor.system.encumbrance)), once);
+                    });
+                });
+
+                describe("Character Weight and Height Above Zero", function () {
+                    let positiveActor = null;
+
+                    before(async function () {
+                        positiveActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
+                            name: "Weight Height Above Zero",
+                        });
+                    });
+
+                    after(async function () {
+                        await deleteQuenchActor({ quench: this, actor: positiveActor });
+                    });
+
+                    it("the stored defaults pass validation", function () {
+                        positiveActor.system.CHARACTER.CHARACTER_INFO.validate();
+                    });
+
+                    it("the schema rejects zero weight on validation", function () {
+                        const weightField = positiveActor.system.CHARACTER.CHARACTER_INFO.schema.fields.WEIGHT;
+
+                        let rejection = null;
+
+                        try {
+                            weightField.validate(0);
+                        } catch (err) {
+                            rejection = err;
+                        }
+
+                        assert.instanceOf(rejection, Error);
+                    });
+
+                    it("the schema rejects negative height on validation", function () {
+                        const heightField = positiveActor.system.CHARACTER.CHARACTER_INFO.schema.fields.HEIGHT;
+
+                        let rejection = null;
+
+                        try {
+                            heightField.validate(-12);
+                        } catch (err) {
+                            rejection = err;
+                        }
+
+                        assert.instanceOf(rejection, Error);
+                    });
+                });
+
+                describe("Body Measurements By Actor Type On Create", function () {
+                    /**
+                     * Create one actor the way the create button does, and read back its stored inputs and
+                     * derived body figures.
+                     *
+                     * @param {object} test Mocha test context. The fixture helper names the actor from it.
+                     * @param {string} actorType Actor type to create.
+                     *
+                     * @returns {Promise<{weight: number|null, height: number|null, bodyMassKg: number|null,
+                     *                    heightMetres: number|null}>} The stored values and the derived figures.
+                     */
+                    async function createAndReadBodyMeasurements(test, actorType) {
+                        const actor = await createQuenchActor({
+                            quench: test,
+                            actorType,
+                            is5e: false,
+                            name: `body rule ${actorType}`,
+                        });
+
+                        const characterInfo = actor.system.CHARACTER.CHARACTER_INFO;
+                        const derived = actor.system.encumbrance;
+                        const read = {
+                            weight: characterInfo.WEIGHT,
+                            height: characterInfo.HEIGHT,
+                            bodyMassKg: derived.bodyMassKg,
+                            heightMetres: derived.heightMetres,
+                        };
+
+                        await deleteQuenchActor({ quench: test, actor });
+
+                        return read;
+                    }
+
+                    it("pc creation stores the 100 kg and 200 cm defaults", async function () {
+                        const { weight, height, bodyMassKg, heightMetres } = await createAndReadBodyMeasurements(
+                            this,
+                            "pc",
+                        );
+
+                        assert.closeTo(weight, convertKgToLbs(100), 1e-6);
+                        assert.closeTo(height, convertCmToInches(200), 1e-6);
+                        assert.strictEqual(bodyMassKg, 100);
+                        assert.strictEqual(heightMetres, 2);
+                    });
+
+                    it("npc creation stores the 100 kg and 200 cm defaults", async function () {
+                        const { weight, height, bodyMassKg, heightMetres } = await createAndReadBodyMeasurements(
+                            this,
+                            "npc",
+                        );
+
+                        assert.closeTo(weight, convertKgToLbs(100), 1e-6);
+                        assert.closeTo(height, convertCmToInches(200), 1e-6);
+                        assert.strictEqual(bodyMassKg, 100);
+                        assert.strictEqual(heightMetres, 2);
+                    });
+
+                    it("automaton creation stores the 100 kg and 200 cm defaults", async function () {
+                        const { weight, height, bodyMassKg, heightMetres } = await createAndReadBodyMeasurements(
+                            this,
+                            "automaton",
+                        );
+
+                        assert.closeTo(weight, convertKgToLbs(100), 1e-6);
+                        assert.closeTo(height, convertCmToInches(200), 1e-6);
+                        assert.strictEqual(bodyMassKg, 100);
+                        assert.strictEqual(heightMetres, 2);
+                    });
+
+                    it("computer creation stores neither weight nor height", async function () {
+                        const { weight, height, bodyMassKg, heightMetres } = await createAndReadBodyMeasurements(
+                            this,
+                            "computer",
+                        );
+
+                        assert.isNull(weight);
+                        assert.isNull(height);
+                        assert.isNull(bodyMassKg);
+                        assert.isNull(heightMetres);
+                    });
+
+                    it("ai creation stores neither weight nor height", async function () {
+                        const { weight, height, bodyMassKg, heightMetres } = await createAndReadBodyMeasurements(
+                            this,
+                            "ai",
+                        );
+
+                        assert.isNull(weight);
+                        assert.isNull(height);
+                        assert.isNull(bodyMassKg);
+                        assert.isNull(heightMetres);
+                    });
+
+                    it("base2 creation stores no figure and derives 4 m from its size 0", async function () {
+                        const { weight, height, bodyMassKg, heightMetres } = await createAndReadBodyMeasurements(
+                            this,
+                            "base2",
+                        );
+
+                        assert.isNull(weight);
+                        assert.isNull(height);
+                        assert.isNull(bodyMassKg);
+                        assert.strictEqual(heightMetres, 4);
+                    });
+
+                    it("vehicle creation stores 100 kg as its base and derives 1 m from its size 0", async function () {
+                        const { weight, height, bodyMassKg, heightMetres } = await createAndReadBodyMeasurements(
+                            this,
+                            "vehicle",
+                        );
+
+                        assert.closeTo(weight, convertKgToLbs(100), 1e-6);
+                        assert.isNull(height);
+                        assert.strictEqual(bodyMassKg, 100);
+                        assert.strictEqual(heightMetres, 1);
+                    });
+                });
+
+                describe("Body Measurements Follow Size", function () {
+                    it("raising a vehicle's size doubles its derived mass and height", async function () {
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            actorType: "vehicle",
+                            is5e: false,
+                            name: "body rule size rise",
+                        });
+
+                        await actor.update({ "system.characteristics.size.value": 3 });
+
+                        const derived = actor.system.encumbrance;
+
+                        assert.strictEqual(derived.bodyMassKg, 800);
+                        assert.strictEqual(derived.heightMetres, 8);
+
+                        // The stored WEIGHT stays the size-0 base. SIZE doubles it at prepare.
+                        assert.closeTo(actor.system.CHARACTER.CHARACTER_INFO.WEIGHT, convertKgToLbs(100), 1e-6);
+
+                        await deleteQuenchActor({ quench: this, actor });
+                    });
+
+                    it("raising a base's size re-derives its height", async function () {
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            actorType: "base2",
+                            is5e: false,
+                            name: "body rule base size rise",
+                        });
+
+                        await actor.update({ "system.characteristics.basesize.value": 6 });
+
+                        // The Base Size table's size 6 row: 16 m.
+                        assert.strictEqual(actor.system.encumbrance.heightMetres, 16);
+                        assert.isNull(actor.system.CHARACTER.CHARACTER_INFO.WEIGHT);
+
+                        await deleteQuenchActor({ quench: this, actor });
+                    });
+
+                    it("editing a vehicle's base weight moves its derived mass", async function () {
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            actorType: "vehicle",
+                            is5e: false,
+                            name: "body rule weight edit",
+                        });
+
+                        await actor.update({
+                            "system.CHARACTER.CHARACTER_INFO.WEIGHT": convertKgToLbs(500),
+                        });
+
+                        assert.closeTo(actor.system.CHARACTER.CHARACTER_INFO.WEIGHT, convertKgToLbs(500), 1e-6);
+
+                        assert.closeTo(actor.system.encumbrance.bodyMassKg, 500, 1e-6);
+
+                        await deleteQuenchActor({ quench: this, actor });
+                    });
+
+                    it("a size 3 vehicle measures 8 m on every side and 512 cubic metres", async function () {
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            actorType: "vehicle",
+                            is5e: false,
+                            name: "body rule dimensions",
+                        });
+
+                        const details = actor.sizeDetails(3);
+
+                        assert.strictEqual(details.length, 8);
+                        assert.strictEqual(details.width, 8);
+                        assert.strictEqual(details.height, 8);
+                        assert.strictEqual(details.volume, 512);
+
+                        await deleteQuenchActor({ quench: this, actor });
                     });
                 });
 

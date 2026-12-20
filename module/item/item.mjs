@@ -2964,7 +2964,8 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
 
         switch (powerXmlId) {
             case "GROWTH": {
-                // Growth6e (+15 STR, +5 CON, +5 PRE, +3 PD, +3 ED, +3 BODY, +6 STUN, +1m Reach, +12m Running, -6m KB, 101-800 kg, +2 to OCV to hit, +2 to PER Rolls to perceive character, 2-4m tall, 1-2m wide) // Growth5e (+5 STR, +1 BODY, +1 STUN, -1" KB, 200 kg, +0 DCV, +0 PER Rolls to perceive character, 2 m tall, 1 m wide)
+                // Growth5e (+5 STR, +1 BODY, +1 STUN, -1" KB, 200 kg, +0 DCV, +0 PER Rolls to perceive character, 2 m tall, 1 m wide)
+                // Growth6e (+15 STR, +5 CON, +5 PRE, +3 PD, +3 ED, +3 BODY, +6 STUN, +1m Reach, +12m Running, -6m KB, 101-800 kg, +2 to OCV to hit, +2 to PER Rolls to perceive character, Up to 4m tall, Up to 2m wide)
                 // Growth6e is a static template.  LEVELS are ignored, instead use OPTIONID.
                 const details = configPowerInfo?.details(this) || {};
                 description = `${system.ALIAS} (`;
@@ -2992,8 +2993,8 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
                 description += `, ${details.mass}`;
                 description += `, -${details.dcv} DCV`;
                 description += `, +${details.perception} to PER Rolls to perceive character`;
-                description += `, ${details.tall}m tall`;
-                description += `, ${details.wide}m wide`;
+                description += `, ${details.tall} tall`;
+                description += `, ${details.wide} wide`;
                 description += `)`;
                 break;
             }

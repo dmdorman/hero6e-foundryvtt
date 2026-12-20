@@ -12,6 +12,7 @@ import { isDefaultActorName, resolveUploadName } from "../actor/actor-upload.mjs
 import { HeroSystem6eItem } from "../item/item.mjs";
 import { getAndSetGameSetting } from "../settings/settings-helpers.mjs";
 import { calculateStrengthMinimumForItem } from "../utility/damage.mjs";
+import { convertCmToInches, convertKgToLbs } from "../utility/units.mjs";
 import { getCharacteristicInfoArrayForActor, getMovementInfoArrayForActor } from "../utility/util.mjs";
 
 export function registerUploadTests(quench) {
@@ -12616,6 +12617,298 @@ export function registerUploadTests(quench) {
 
                         assert.equal(actor.name, hdcName);
                         assert.equal(actor.prototypeToken.name, hdcName);
+                    });
+                });
+
+                // Minimal full character. The export writes pounds and inches: 70 kg is
+                // 154.32358350072464 lb, and 180 cm is 70.86614173228347 inches. sizeLevels adds a
+                // SIZE characteristic row, which only vehicle exports carry.
+                const massXml = ({ characterName, weightLbs, heightInches, template, sizeLevels, baseSizeLevels }) => `
+                        <?xml version="1.0" encoding="UTF-16"?>
+                        <CHARACTER version="6.0" TEMPLATE="${template}">
+                            <BASIC_CONFIGURATION BASE_POINTS="200" DISAD_POINTS="150" EXPERIENCE="0" RULES="Default" />
+                            <CHARACTER_INFO CHARACTER_NAME="${characterName}" ALTERNATE_IDENTITIES="" PLAYER_NAME="" HEIGHT="${heightInches}" WEIGHT="${weightLbs}" HAIR_COLOR="Brown" EYE_COLOR="Brown" CAMPAIGN_NAME="" GENRE="" GM="">
+                                <BACKGROUND />
+                                <PERSONALITY />
+                                <QUOTE />
+                                <TACTICS />
+                                <CAMPAIGN_USE />
+                                <APPEARANCE />
+                                <NOTES1 />
+                                <NOTES2 />
+                                <NOTES3 />
+                                <NOTES4 />
+                                <NOTES5 />
+                            </CHARACTER_INFO>
+                            <CHARACTERISTICS>
+                            ${
+                                sizeLevels === null
+                                    ? ""
+                                    : `<SIZE XMLID="SIZE" ID="1790000000037" BASECOST="0.0" LEVELS="${sizeLevels}" ALIAS="Size" POSITION="17" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </SIZE>`
+                            }
+                            ${
+                                baseSizeLevels === null
+                                    ? ""
+                                    : `<BASESIZE XMLID="BASESIZE" ID="1766634910012" BASECOST="0.0" LEVELS="${baseSizeLevels}" ALIAS="Size" POSITION="2" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </BASESIZE>`
+                            }
+                            <STR XMLID="STR" ID="1790000000021" BASECOST="0.0" LEVELS="0" ALIAS="STR" POSITION="1" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </STR>
+                            <DEX XMLID="DEX" ID="1790000000022" BASECOST="0.0" LEVELS="0" ALIAS="DEX" POSITION="2" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </DEX>
+                            <CON XMLID="CON" ID="1790000000023" BASECOST="0.0" LEVELS="0" ALIAS="CON" POSITION="3" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </CON>
+                            <BODY XMLID="BODY" ID="1790000000024" BASECOST="0.0" LEVELS="0" ALIAS="BODY" POSITION="4" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </BODY>
+                            <INT XMLID="INT" ID="1790000000025" BASECOST="0.0" LEVELS="0" ALIAS="INT" POSITION="5" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </INT>
+                            <EGO XMLID="EGO" ID="1790000000026" BASECOST="0.0" LEVELS="0" ALIAS="EGO" POSITION="6" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </EGO>
+                            <PRE XMLID="PRE" ID="1790000000027" BASECOST="0.0" LEVELS="0" ALIAS="PRE" POSITION="7" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </PRE>
+                            <PD XMLID="PD" ID="1790000000028" BASECOST="0.0" LEVELS="0" ALIAS="PD" POSITION="8" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </PD>
+                            <ED XMLID="ED" ID="1790000000029" BASECOST="0.0" LEVELS="0" ALIAS="ED" POSITION="9" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </ED>
+                            <SPD XMLID="SPD" ID="1790000000030" BASECOST="0.0" LEVELS="0" ALIAS="SPD" POSITION="10" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </SPD>
+                            <REC XMLID="REC" ID="1790000000031" BASECOST="0.0" LEVELS="0" ALIAS="REC" POSITION="11" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </REC>
+                            <END XMLID="END" ID="1790000000032" BASECOST="0.0" LEVELS="0" ALIAS="END" POSITION="12" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </END>
+                            <STUN XMLID="STUN" ID="1790000000033" BASECOST="0.0" LEVELS="0" ALIAS="STUN" POSITION="13" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </STUN>
+                            <RUNNING XMLID="RUNNING" ID="1790000000034" BASECOST="0.0" LEVELS="0" ALIAS="RUNNING" POSITION="14" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </RUNNING>
+                            <SWIMMING XMLID="SWIMMING" ID="1790000000035" BASECOST="0.0" LEVELS="0" ALIAS="SWIMMING" POSITION="15" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </SWIMMING>
+                            <LEAPING XMLID="LEAPING" ID="1790000000036" BASECOST="0.0" LEVELS="0" ALIAS="LEAPING" POSITION="16" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes">
+                                <NOTES />
+                            </LEAPING>
+                            </CHARACTERISTICS>
+                            <SKILLS />
+                            <PERKS />
+                            <TALENTS />
+                            <MARTIALARTS />
+                            <POWERS />
+                            <DISADVANTAGES />
+                            <EQUIPMENT />
+                        </CHARACTER>
+                    `;
+
+                describe("Body mass on upload", function () {
+                    let massActor = null;
+                    let zeroSizeActor = null;
+
+                    before(async function () {
+                        massActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
+                            contents: massXml({
+                                characterName: "Base Mass Upload",
+                                weightLbs: "154.32358350072464",
+                                heightInches: "70.86614173228347",
+                                template: "builtIn.Superheroic6E.hdt",
+                                sizeLevels: null,
+                                baseSizeLevels: null,
+                            }),
+                        });
+
+                        zeroSizeActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
+                            contents: massXml({
+                                characterName: "Zero Size Upload",
+                                weightLbs: "0",
+                                heightInches: "0",
+                                template: "builtIn.Superheroic6E.hdt",
+                                sizeLevels: null,
+                                baseSizeLevels: null,
+                            }),
+                        });
+                    });
+
+                    after(async function () {
+                        await deleteQuenchActor({ quench: this, actor: massActor });
+                        await deleteQuenchActor({ quench: this, actor: zeroSizeActor });
+                    });
+
+                    it("the derived body mass reads the export's pounds", function () {
+                        assert.closeTo(massActor.system.encumbrance.bodyMassKg, 70, 1e-6);
+                    });
+
+                    it("an export with zero weight lands 100 kg in pounds", function () {
+                        assert.closeTo(zeroSizeActor.system.CHARACTER.CHARACTER_INFO.WEIGHT, convertKgToLbs(100), 1e-6);
+                    });
+
+                    it("an export with zero height lands 200 cm in inches", function () {
+                        assert.closeTo(
+                            zeroSizeActor.system.CHARACTER.CHARACTER_INFO.HEIGHT,
+                            convertCmToInches(200),
+                            1e-6,
+                        );
+                    });
+
+                    it("the derived body mass reads the defaulted weight", function () {
+                        assert.closeTo(zeroSizeActor.system.encumbrance.bodyMassKg, 100, 1e-6);
+                    });
+                });
+
+                describe("Body measurements by actor type on upload", function () {
+                    // Every export below carries Hero Designer's own defaults, 100 kg and 200 cm, so
+                    // each claim shows the rule overriding the file rather than agreeing with it.
+                    let vehicleActor = null;
+                    let computerActor = null;
+                    let baseActor = null;
+
+                    before(async function () {
+                        vehicleActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "vehicle",
+                            contents: massXml({
+                                characterName: "Size Eight Vehicle Upload",
+                                weightLbs: "220.4622476037958",
+                                heightInches: "78.74015748031496",
+                                template: "builtIn.Vehicle6E.hdt",
+                                sizeLevels: 8,
+                                baseSizeLevels: null,
+                            }),
+                        });
+
+                        computerActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "computer",
+                            contents: massXml({
+                                characterName: "Defaulted Computer Upload",
+                                weightLbs: "220.4622476037958",
+                                heightInches: "78.74015748031496",
+                                template: "builtIn.Computer6E.hdt",
+                                sizeLevels: null,
+                                baseSizeLevels: null,
+                            }),
+                        });
+
+                        baseActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "base2",
+                            contents: massXml({
+                                characterName: "Size Two Base Upload",
+                                weightLbs: "220.4622476037958",
+                                heightInches: "78.74015748031496",
+                                template: "builtIn.Base6E.hdt",
+                                sizeLevels: null,
+                                baseSizeLevels: 2,
+                            }),
+                        });
+                    });
+
+                    after(async function () {
+                        await deleteQuenchActor({ quench: this, actor: vehicleActor });
+                        await deleteQuenchActor({ quench: this, actor: computerActor });
+                        await deleteQuenchActor({ quench: this, actor: baseActor });
+                    });
+
+                    it("a vehicle export keeps its placeholder weight as the base", function () {
+                        // The export's own placeholder figure, kept untouched. Hero Designer writes 100 kg
+                        // as 220.4622476037958 lb, a hair off this client's conversion.
+                        assert.closeTo(
+                            vehicleActor.system.CHARACTER.CHARACTER_INFO.WEIGHT,
+                            220.4622476037958,
+                            1e-9,
+                        );
+                    });
+
+                    it("the derived body mass doubles the base by SIZE", function () {
+                        // 100 kg doubled eight steps, within the placeholder's rounding.
+                        assert.closeTo(vehicleActor.system.encumbrance.bodyMassKg, 25600, 0.01);
+                    });
+
+                    it("a vehicle export stores no height and derives it from SIZE", function () {
+                        assert.isNull(vehicleActor.system.CHARACTER.CHARACTER_INFO.HEIGHT);
+
+                        // 1 m at size 0 doubled eight steps: 256 m.
+                        assert.strictEqual(vehicleActor.system.encumbrance.heightMetres, 256);
+                    });
+
+                    it("a computer export stores neither WEIGHT nor HEIGHT", function () {
+                        assert.isNull(computerActor.system.CHARACTER.CHARACTER_INFO.WEIGHT);
+                        assert.isNull(computerActor.system.CHARACTER.CHARACTER_INFO.HEIGHT);
+                    });
+
+                    it("a computer export derives no body mass and no height", function () {
+                        assert.isNull(computerActor.system.encumbrance.bodyMassKg);
+                        assert.isNull(computerActor.system.encumbrance.heightMetres);
+                    });
+
+                    it("a base export stores no WEIGHT", function () {
+                        assert.isNull(baseActor.system.CHARACTER.CHARACTER_INFO.WEIGHT);
+                    });
+
+                    it("a base export stores no height and derives it from BASESIZE", function () {
+                        assert.isNull(baseActor.system.CHARACTER.CHARACTER_INFO.HEIGHT);
+
+                        // The Base Size table's size 2 row: 6.4 m.
+                        assert.strictEqual(baseActor.system.encumbrance.heightMetres, 6.4);
+                    });
+
+                    it("an export with unusable weight and height warns the player twice", async function () {
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
+                            name: "warn body defaults",
+                        });
+
+                        const warnings = [];
+                        const originalWarn = ui.notifications.warn;
+                        ui.notifications.warn = (message) => warnings.push(message);
+
+                        try {
+                            // The export must carry the actor's own name. A differing name is a conflict,
+                            // and the upload pauses to ask a player who does not exist during a Quench run.
+                            await actor.uploadFromXml(
+                                massXml({
+                                    characterName: actor.name,
+                                    weightLbs: "0",
+                                    heightInches: "0",
+                                    template: "builtIn.Superheroic6E.hdt",
+                                    sizeLevels: null,
+                                    baseSizeLevels: null,
+                                }),
+                            );
+                        } finally {
+                            ui.notifications.warn = originalWarn;
+                        }
+
+                        assert.lengthOf(warnings, 2);
+                        assert.match(warnings.join(" "), /WEIGHT/);
+                        assert.match(warnings.join(" "), /HEIGHT/);
+                        assert.closeTo(actor.system.CHARACTER.CHARACTER_INFO.WEIGHT, convertKgToLbs(100), 1e-6);
+
+                        await deleteQuenchActor({ quench: this, actor });
                     });
                 });
             });

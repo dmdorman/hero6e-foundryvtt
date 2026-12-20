@@ -1,5 +1,13 @@
 import { HeroSystem6eActor } from "../actor/actor.mjs";
 import { activeEffectChanges, multiplyFavoringPlayer } from "../utility/active-effects.mjs";
+import {
+    DEFAULT_CHARACTER_HEIGHT_CM,
+    DEFAULT_CHARACTER_MASS_KG,
+    DEFAULT_VEHICLE_HEIGHT_CM,
+    NO_HEIGHT_TYPES,
+    NO_WEIGHT_TYPES,
+    baseHeightMeters,
+} from "../utility/body-measurements.mjs";
 import { HeroObjectCacheMixin } from "../utility/cache.mjs";
 import {
     combatSkillLevelsForAttack,
@@ -7,8 +15,23 @@ import {
     getManeuverEffectWithPlaceholdersReplaced,
 } from "../utility/damage.mjs";
 import { encumbranceDerivedState } from "../utility/encumbrance.mjs";
+import {
+    bodyMassKg,
+    bodyAffectingLevels,
+    heightMultiplier,
+    massExponent,
+    reachSystemUnits,
+    strengthTooLowForMass,
+    widthMetres,
+} from "../utility/mass.mjs";
 import { roundFavorPlayerAwayFromZero } from "../utility/round.mjs";
-import { calculateVelocityInSystemUnits, convertCmToInches, convertKgToLbs } from "../utility/units.mjs";
+import {
+    calculateVelocityInSystemUnits,
+    convertCmToInches,
+    convertInchesToCm,
+    convertKgToLbs,
+    convertLbsToKg,
+} from "../utility/units.mjs";
 import { getPowerInfo, hdcTextNumberToNumeric, squelch } from "../utility/util.mjs";
 import { HeroSystem6eItem } from "./item.mjs";
 import { maneuverBlockBasis, maneuverFlashBasis } from "./maneuver.mjs";
@@ -95,6 +118,32 @@ class HeroNumberField extends foundry.data.fields.NumberField {
         // value (e.g. null) so we don't silently coerce it into a bogus numeric override.
         if (typeof value !== "number") return value;
         return multiplyFavoringPlayer(value, delta);
+    }
+}
+
+/**
+ * NumberField doesn't have any exclusive range validations. If you need them add them to this and use it.
+ */
+class HeroConstrainedNumberField extends foundry.data.fields.NumberField {
+    /**
+     * Build the field.
+     *
+     * @param {object} options
+     * @param {number} options.minExclusive A value equal to or below this number is rejected.
+     */
+    constructor(options) {
+        super(options);
+
+        this.minExclusive = options.minExclusive;
+    }
+
+    /** @override */
+    validate(value, options) {
+        super.validate(value, options);
+
+        if (typeof value === "number" && value <= this.minExclusive) {
+            throw new Error(`${this.name} must be greater than ${this.minExclusive}, received ${value}`);
+        }
     }
 }
 
@@ -2158,7 +2207,12 @@ export class HeroActorCharacterInfoModel extends foundry.abstract.DataModel {
             GENRE: new StringField(),
             GM: new StringField(),
             HAIR_COLOR: new StringField(),
-            HEIGHT: new HeroNumberField({ integer: false, min: 0.0, initial: convertCmToInches(200) }),
+            HEIGHT: new HeroConstrainedNumberField({
+                integer: false,
+                initial: convertCmToInches(DEFAULT_CHARACTER_HEIGHT_CM),
+                minExclusive: 0,
+                nullable: true,
+            }),
             NOTES1: new StringField(),
             NOTES2: new StringField(),
             NOTES3: new StringField(),
@@ -2168,7 +2222,12 @@ export class HeroActorCharacterInfoModel extends foundry.abstract.DataModel {
             PLAYER_NAME: new StringField(),
             QUOTE: new StringField(),
             TACTICS: new StringField(),
-            WEIGHT: new HeroNumberField({ integer: false, min: 0.0, initial: convertKgToLbs(100) }),
+            WEIGHT: new HeroConstrainedNumberField({
+                integer: false,
+                initial: convertKgToLbs(DEFAULT_CHARACTER_MASS_KG),
+                minExclusive: 0,
+                nullable: true,
+            }),
             RULES: new ObjectField(),
             xmlTag: new StringField(),
             _hdcXml: new StringField(),
@@ -2231,6 +2290,36 @@ export class HeroActorCharacterModel extends foundry.abstract.DataModel {
     }
 }
 
+/**
+ * The height before body-affecting powers double it: a stored input, a Base Size table row, or nothing.
+ *
+ * @param {string} type The actor type.
+ * @param {HeroActorModel} model The actor model holding CHARACTER_INFO and the characteristics.
+ *
+ * @returns {number|null} Height in metres, or null when the type has no height.
+ */
+function baseHeightMetres(type, model) {
+    if (type === "vehicle") {
+        return DEFAULT_VEHICLE_HEIGHT_CM / 100;
+    }
+
+    if (type === "base2") {
+        return baseHeightMeters(model.characteristics.basesize?.value || 0);
+    }
+
+    if (NO_HEIGHT_TYPES.has(type)) {
+        return null;
+    }
+
+    const storedHeightIn = model.CHARACTER.CHARACTER_INFO.HEIGHT;
+
+    if (!storedHeightIn) {
+        return null;
+    }
+
+    return convertInchesToCm(storedHeightIn) / 100;
+}
+
 export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDataModel) {
     static defineSchema() {
         return {
@@ -2271,6 +2360,7 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
 
             versionHeroSystem6eUpload: new StringField(),
             versionHeroSystem6eCreated: new StringField(),
+
             is5e: new BooleanField({ initial: null, nullable: true }),
             heroicIdentity: new BooleanField({ initial: null, nullable: true }),
             initiativeCharacteristic: new StringField(),
@@ -2298,6 +2388,12 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
                 {
                     actorIsStrengthBased: new BooleanField({ initial: false }),
                     strengthTooLow: new BooleanField({ initial: false }),
+                    massExponent: new NumberField({ initial: 0, integer: true }),
+                    bodyMassKg: new NumberField({ initial: 0, min: 0, nullable: true }),
+                    heightMultiplier: new NumberField({ initial: 1 }),
+                    heightMetres: new NumberField({ initial: 0, min: 0, nullable: true }),
+                    widthMetres: new NumberField({ initial: 0, min: 0 }),
+                    reachSystemUnits: new NumberField({ initial: 0, min: 0 }),
                     carriedMassKg: new NumberField({ initial: 0, min: 0 }),
                     carriedWeightLbs: new NumberField({ initial: 0, min: 0 }),
                     percent: new NumberField({ initial: 0, integer: true, min: 0 }),
@@ -2318,6 +2414,7 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
 
         this._prepareStrength();
         this._prepareEncumbrance();
+        this._prepareBodyAffectingFigures();
     }
 
     /**
@@ -2375,6 +2472,72 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
         });
 
         Object.assign(this.encumbrance, derivedState);
+    }
+
+    /**
+     * Write the body mass, size, and strength-threshold fields of the encumbrance block.
+     */
+    _prepareBodyAffectingFigures() {
+        if (!this.characteristics) {
+            return;
+        }
+
+        const actor = this.actor;
+        const bodyAffecting = bodyAffectingLevels(actor.items);
+
+        // Only a vehicle has SIZE, so this answers 0 for every other type and adds no doublings.
+        const sizeLevels = this.characteristics.size?.value || 0;
+
+        // CHARACTER_INFO stores WEIGHT in pounds. For a vehicle it is the size-0 base mass, which SIZE
+        // doubles here rather than at create time.
+        const carriesWeight = !NO_WEIGHT_TYPES.has(actor.type);
+
+        const baseMassKg = carriesWeight ? convertLbsToKg(this.CHARACTER.CHARACTER_INFO.WEIGHT) : null;
+
+        const exponent = massExponent({
+            is5e: actor.is5e,
+            densityLevels: bodyAffecting.densityLevels,
+            shrinkingLevels: bodyAffecting.shrinkingLevels,
+            growthLevels: bodyAffecting.growthLevels,
+            growthCategory: bodyAffecting.growthCategory,
+            sizeLevels,
+        });
+
+        const heightDoublings = heightMultiplier({
+            is5e: actor.is5e,
+            growthLevels: bodyAffecting.growthLevels,
+            shrinkingLevels: bodyAffecting.shrinkingLevels,
+            growthCategory: bodyAffecting.growthCategory,
+            sizeLevels,
+        });
+
+        const baseHeight = baseHeightMetres(actor.type, this);
+
+        Object.assign(this.encumbrance, {
+            massExponent: exponent,
+            bodyMassKg: carriesWeight ? bodyMassKg({ baseMassKg, exponent }) : null,
+            heightMultiplier: heightDoublings,
+            heightMetres: baseHeight === null ? null : baseHeight * heightDoublings,
+            widthMetres: widthMetres({
+                is5e: actor.is5e,
+                growthLevels: bodyAffecting.growthLevels,
+                shrinkingLevels: bodyAffecting.shrinkingLevels,
+                growthCategory: bodyAffecting.growthCategory,
+                sizeLevels,
+            }),
+            reachSystemUnits: reachSystemUnits({
+                is5e: actor.is5e,
+                growthLevels: bodyAffecting.growthLevels,
+                growthCategory: bodyAffecting.growthCategory,
+            }),
+        });
+
+        if (this.encumbrance.actorIsStrengthBased) {
+            this.encumbrance.strengthTooLow = strengthTooLowForMass({
+                strengthValue: actor.getCharacteristic("str").value,
+                exponent,
+            });
+        }
     }
 
     #cachedParsedXml = new TimeClearedCache();

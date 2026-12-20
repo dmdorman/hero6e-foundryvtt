@@ -1,6 +1,20 @@
 import { HeroItemCharacteristic } from "../item/HeroSystem6eTypeDataModels.mjs";
 import { HeroSystem6eItem } from "../item/item.mjs";
+import {
+    DEFAULT_CHARACTER_HEIGHT_CM,
+    DEFAULT_CHARACTER_MASS_KG,
+    DERIVED_HEIGHT_TYPES,
+    NO_HEIGHT_TYPES,
+    NO_WEIGHT_TYPES,
+} from "../utility/body-measurements.mjs";
 import { HeroProgressBar } from "../utility/progress-bar.mjs";
+import {
+    convertCmToInches,
+    convertKgToLbs,
+    heightInDisplayUnits,
+    metricUnitsEnabled,
+    weightInDisplayUnits,
+} from "../utility/units.mjs";
 import { UploadPerformance } from "../utility/upload-performance.mjs";
 import { formatDuration, getPowerInfo, utf8ToBase64, whisperUserTargetsForActor } from "../utility/util.mjs";
 import { xmlToJsonNode } from "../utility/xml-to-json.mjs";
@@ -51,6 +65,7 @@ export async function uploadActorFromXml(actor, xml, options = {}) {
         announceUploadStart(ctx);
         await prepareCoreChanges(ctx);
         await applyEditionAndActorType(ctx);
+        applyBodyMeasurements(ctx);
         await applyCharacteristics(ctx);
         await rebuildAndAddFreeStuff(ctx);
         await syncItems(ctx);
@@ -140,6 +155,101 @@ function parseHdcXml(ctx) {
     ctx.root = ctx.heroJson.CHARACTER ?? ctx.heroJson.PREFAB; // Support loading a HDP as a HDC
 
     return true;
+}
+
+/**
+ * Map one Hero Designer template name to the actor type the upload lands on.
+ *
+ * @param {string} [templateType] Template name, for example `builtIn.Superheroic6E.hdt`. A custom
+ *     template answers its own name, which is never one of the seven.
+ *
+ * @returns {string} The lowercased actor type, or an empty string when the export names none.
+ */
+function actorTypeFromTemplate(templateType) {
+    if (!templateType) {
+        return "";
+    }
+
+    return templateType
+        .replace("builtIn.", "")
+        .replace("6E", "")
+        .replace(".hdt", "")
+        .toLowerCase()
+        .replace("base", "base2")
+        .replace("normal", "pc")
+        .replace("superheroic", "pc")
+        .replace("heroic", "pc")
+        .replace("standardsuper", "pc") // super old HDC
+        .replace("main", "pc") // custom template
+        .replace("competentpc", "pc"); // super old HDC
+}
+
+/**
+ * Apply the actor type's body-measurement rule to the parsed export.
+ *
+ * @param {object} ctx Pipeline state carrying the parsed root and the retyped actor.
+ */
+function applyBodyMeasurements(ctx) {
+    // Hero Designer exports both fields even for types that have neither.
+    if (!ctx.root?.CHARACTER_INFO) {
+        return;
+    }
+
+    const characterInfo = ctx.root.CHARACTER_INFO;
+
+    // Hero Designer has no Background tab for vehicle, computer, ai, and base2, so its export carries
+    // the humanoid template defaults for them. A vehicle's figure is kept as the base mass that SIZE
+    // doubles at prepare; the other types store null.
+    if (NO_WEIGHT_TYPES.has(ctx.actor.type)) {
+        characterInfo.WEIGHT = null;
+    } else if (!(characterInfo.WEIGHT > 0)) {
+        characterInfo.WEIGHT = convertKgToLbs(DEFAULT_CHARACTER_MASS_KG);
+        warnBodyMeasurementDefault(ctx, "WEIGHT", defaultMassText());
+    }
+
+    if (NO_HEIGHT_TYPES.has(ctx.actor.type) || DERIVED_HEIGHT_TYPES.has(ctx.actor.type)) {
+        characterInfo.HEIGHT = null;
+    } else if (!(characterInfo.HEIGHT > 0)) {
+        characterInfo.HEIGHT = convertCmToInches(DEFAULT_CHARACTER_HEIGHT_CM);
+        warnBodyMeasurementDefault(ctx, "HEIGHT", defaultHeightText());
+    }
+}
+
+/**
+ * Tell the player that the export carried no usable body measurement and the upload stored the default.
+ *
+ * @param {object} ctx Pipeline state. A silent upload announces nothing.
+ * @param {string} label Field named to the player: WEIGHT or HEIGHT.
+ * @param {string} defaultText Default in the unit the sheet displays, for example `100 kg`.
+ */
+function warnBodyMeasurementDefault(ctx, label, defaultText) {
+    if (ctx.silent) {
+        return;
+    }
+
+    ui.notifications.warn(`${ctx.actor.name}: the export has no usable ${label}; using the default ${defaultText}.`);
+}
+
+/**
+ * State the default mass in the unit the sheet displays, for the player-facing warning.
+ *
+ * @returns {string} The figure with its unit, for example `100 kg`.
+ */
+function defaultMassText() {
+    const value = weightInDisplayUnits(convertKgToLbs(DEFAULT_CHARACTER_MASS_KG));
+
+    return `${value} ${metricUnitsEnabled() ? "kg" : "lbs"}`;
+}
+
+/**
+ * State the default height in the unit the sheet displays, for the player-facing warning.
+ *
+ * @returns {string} The figure with its unit, for example `200 cm`.
+ */
+function defaultHeightText() {
+    const value = heightInDisplayUnits(convertCmToInches(DEFAULT_CHARACTER_HEIGHT_CM));
+
+    return `${value} ${metricUnitsEnabled() ? "cm" : "inches"}`;
 }
 
 // Keep track of damage & charge uses, which we will apply at end of the upload
@@ -370,18 +480,7 @@ async function applyEditionAndActorType(ctx) {
         await actor.update({ "system.is5e": actor.is5e }, { render: false });
     }
 
-    const targetType = actor._templateType
-        .replace("builtIn.", "")
-        .replace("6E", "")
-        .replace(".hdt", "")
-        .toLowerCase()
-        .replace("base", "base2")
-        .replace("normal", "pc")
-        .replace("superheroic", "pc")
-        .replace("heroic", "pc")
-        .replace("standardsuper", "pc") // super old HDC
-        .replace("main", "pc") // custom template
-        .replace("competentpc", "pc"); // super old HDC
+    const targetType = actorTypeFromTemplate(actor._templateType);
 
     if (targetType && actor.type.replace("npc", "pc") !== targetType) {
         if (Object.keys(game.system.documentTypes.Actor).includes(targetType)) {

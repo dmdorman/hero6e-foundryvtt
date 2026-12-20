@@ -35,6 +35,7 @@ import {
 import { createDefenseProfile } from "./utility/defense.mjs";
 import * as heroEncounter from "./utility/encounter/encounter.mjs";
 import { FrozenSet, freezeDeep } from "./utility/freeze-helpers.mjs";
+import { reachSystemUnits } from "./utility/mass.mjs";
 import { roundFavorPlayerAwayFromZero, roundFavorPlayerTowardsZero } from "./utility/round.mjs";
 import {
     convertHexesToSystemUnits,
@@ -426,6 +427,26 @@ HERO.DURATION_TYPES = Object.freeze({
     CONSTANT: "constant",
     PERSISTENT: "persistent",
     INHERENT: "inherent",
+});
+
+/** The 6e Growth chart of 25, 50, 90, 120, 150, and 215 points. Steps drive every numeric bonus. */
+HERO.GROWTH_6E_CATEGORIES = freezeDeep({
+    LARGE: { steps: 1 },
+    ENORMOUS: { steps: 2 },
+    HUGE: { steps: 3 },
+    GIGANTIC: { steps: 4 },
+    GARGANTUAN: { steps: 5 },
+    COLOSSAL: { steps: 6 },
+});
+
+/** The printed mass, height, and width figures for each 6e Growth category. */
+HERO.GROWTH_6E_DISPLAY = freezeDeep({
+    LARGE: { mass: "101-800 kg", tall: "Up to 4m", wide: "Up to 2m" },
+    ENORMOUS: { mass: "801-6,400 kg", tall: "5-8m", wide: "3-4m" },
+    HUGE: { mass: "6,401-50,000 kg", tall: "9-16m", wide: "5-8m" },
+    GIGANTIC: { mass: "50,001-400,000 kg", tall: "17-32m", wide: "9-16m" },
+    GARGANTUAN: { mass: "400,001-3.2 mil kg", tall: "33-64m", wide: "17-32m" },
+    COLOSSAL: { mass: "3.3-25.6 mil kg", tall: "65-125m", wide: "33-64m" },
 });
 
 HERO.martialArtsDamageTypeChoices = [
@@ -7914,116 +7935,37 @@ HERO.characteristicHasTypes5e = hasTypesByLabel(HERO.powers5e);
             costEnd: true,
             costPerLevel: fixedValueFunction(5),
             details: function (item) {
-                const result = {
-                    str: 15,
-                    con: 5,
-                    pre: 5,
-                    pd: 3,
-                    ed: 3,
-                    body: 3,
-                    stun: 6,
-                    reach: 1,
-                    running: 12,
-                    kb: 6,
-                    mass: "101-800 kg",
-                    dcv: 2,
-                    perception: 2,
-                    tall: "2-4",
-                    wide: "1-2",
-                };
-                switch (item.system.OPTIONID) {
-                    case "LARGE":
-                        break;
-                    case "ENORMOUS":
-                        result.str = 30;
-                        result.con = 10;
-                        result.pre = 10;
-                        result.pd = 6;
-                        result.ed = 6;
-                        result.body = 6;
-                        result.stun = 12;
-                        result.reach = 3;
-                        result.running = 24;
-                        result.kb = 12;
-                        result.mass = "801-6,400 kg";
-                        result.dcv = 4;
-                        result.perception = 4;
-                        result.tall = "8";
-                        result.wide = "4";
-                        break;
-                    case "HUGE":
-                        result.str = 45;
-                        result.con = 15;
-                        result.pre = 15;
-                        result.pd = 9;
-                        result.ed = 9;
-                        result.body = 9;
-                        result.stun = 18;
-                        result.reach = 7;
-                        result.running = 36;
-                        result.kb = 18;
-                        result.mass = "6,401-50,000 kg";
-                        result.dcv = 6;
-                        result.perception = 6;
-                        result.tall = "16";
-                        result.wide = "8";
-                        break;
-                    case "GIGANTIC":
-                        result.str = 60;
-                        result.con = 20;
-                        result.pre = 20;
-                        result.pd = 12;
-                        result.ed = 12;
-                        result.body = 12;
-                        result.stun = 24;
-                        result.reach = 15;
-                        result.running = 48;
-                        result.kb = 24;
-                        result.mass = "50,001-400,000 kg";
-                        result.dcv = 8;
-                        result.perception = 8;
-                        result.tall = "32";
-                        result.wide = "16";
-                        break;
-                    case "GARGANTUAN":
-                        result.str = 75;
-                        result.con = 25;
-                        result.pre = 25;
-                        result.pd = 15;
-                        result.ed = 15;
-                        result.body = 15;
-                        result.stun = 30;
-                        result.reach = 31;
-                        result.running = 60;
-                        result.kb = 30;
-                        result.mass = "400,001-3.2 mil kg";
-                        result.dcv = 10;
-                        result.perception = 10;
-                        result.tall = "64";
-                        result.wide = "32";
-                        break;
-                    case "COLOSSAL":
-                        result.str = 90;
-                        result.con = 30;
-                        result.pre = 30;
-                        result.pd = 18;
-                        result.ed = 18;
-                        result.body = 18;
-                        result.stun = 36;
-                        result.reach = 63;
-                        result.running = 72;
-                        result.kb = 36;
-                        result.mass = "3.3-25.6 mil kg";
-                        result.dcv = 12;
-                        result.perception = 12;
-                        result.tall = "128";
-                        result.wide = "64";
-                        break;
-                    default:
-                        console.warn("Unknown GROWTH OPTIONID", item);
-                        break;
+                const growth = HERO.GROWTH_6E_CATEGORIES[item.system.OPTIONID];
+
+                if (!growth) {
+                    console.warn("Unknown GROWTH OPTIONID", item);
                 }
-                return result;
+
+                const categoryName = growth ? item.system.OPTIONID : "LARGE";
+
+                const category = HERO.GROWTH_6E_CATEGORIES[categoryName];
+
+                const display = HERO.GROWTH_6E_DISPLAY[categoryName];
+
+                const steps = category.steps;
+
+                return {
+                    str: 15 * steps,
+                    con: 5 * steps,
+                    pre: 5 * steps,
+                    pd: 3 * steps,
+                    ed: 3 * steps,
+                    body: 3 * steps,
+                    stun: 6 * steps,
+                    reach: reachSystemUnits({ is5e: false, growthLevels: 0, growthCategory: categoryName }),
+                    running: 12 * steps,
+                    kb: 6 * steps,
+                    mass: display.mass,
+                    dcv: 2 * steps,
+                    perception: 2 * steps,
+                    tall: display.tall,
+                    wide: display.wide,
+                };
             },
             activeEffect: function (item) {
                 const ae = {
