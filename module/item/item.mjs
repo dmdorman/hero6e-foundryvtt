@@ -2963,57 +2963,6 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
         const powerXmlId = system.XMLID;
 
         switch (powerXmlId) {
-            case "GROWTH": {
-                // Growth5e (+5 STR, +1 BODY, +1 STUN, -1" KB, 200 kg, +0 DCV, +0 PER Rolls to perceive character, 2 m tall, 1 m wide)
-                // Growth6e (+15 STR, +5 CON, +5 PRE, +3 PD, +3 ED, +3 BODY, +6 STUN, +1m Reach, +12m Running, -6m KB, 101-800 kg, +2 to OCV to hit, +2 to PER Rolls to perceive character, Up to 4m tall, Up to 2m wide)
-                // Growth6e is a static template.  LEVELS are ignored, instead use OPTIONID.
-                const details = configPowerInfo?.details(this) || {};
-                description = `${system.ALIAS} (`;
-                description += `+${details.str} STR`;
-                if (!this.is5e) {
-                    description += `, +${details.con} CON`;
-                }
-                if (!this.is5e) {
-                    description += `, +${details.pre} PRE`;
-                }
-                if (!this.is5e) {
-                    description += `, +${details.pd} PD`;
-                }
-                if (!this.is5e) {
-                    description += `, +${details.ed} ED`;
-                }
-                description += `, +${details.body} BODY`;
-                description += `, +${details.stun} STUN`;
-                description += `, +${details.reach}${this.is5e ? '"' : "m"} Reach`;
-                if (!this.is5e) {
-                    description += `, +${details.running}m Running`;
-                }
-                description += `, -${details.kb}${this.is5e ? '"' : "m"}
-                KB`;
-                description += `, ${details.mass}`;
-                description += `, -${details.dcv} DCV`;
-                description += `, +${details.perception} to PER Rolls to perceive character`;
-                description += `, ${details.tall} tall`;
-                description += `, ${details.wide} wide`;
-                description += `)`;
-                break;
-            }
-
-            case "SHRINKING":
-                // 6e Shrinking (1 m tall, 12.5 kg mass, -2 PER Rolls to perceive character, +2 DCV, takes +6m KB)
-                // 5e Shrinking (1 m tall, 12.5 kg mass, -2 PER Rolls to perceive character, +2 DCV) -- Also +3" KB which is not in HD
-                description = `${system.ALIAS} (`;
-                description += `${(2 / Math.pow(2, parseInt(system.LEVELS)))
-                    .toPrecision(3)
-                    .replace(/\.?0+$/, "")} m tall`;
-                description += `, ${(100 / Math.pow(8, parseInt(system.LEVELS))).toPrecision(4).replace(/\.?0+$/, "")}
-                kg mass`;
-                description += `, -${system.LEVELS * 2} PER Rolls to perceive character`;
-                description += `, +${system.LEVELS * 2} DCV`;
-                description += `, takes +${system.LEVELS * (this.is5e ? 3 : 6) + getSystemDisplayUnits(this.is5e)} KB)`;
-
-                break;
-
             case "MENTALDEFENSE":
                 {
                     let mdBonusFor5e = 0;

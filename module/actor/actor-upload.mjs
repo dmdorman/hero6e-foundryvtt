@@ -3,6 +3,7 @@ import { HeroSystem6eItem } from "../item/item.mjs";
 import {
     DEFAULT_CHARACTER_HEIGHT_CM,
     DEFAULT_CHARACTER_MASS_KG,
+    DEFAULT_VEHICLE_HEIGHT_CM,
     DERIVED_HEIGHT_TYPES,
     NO_HEIGHT_TYPES,
     NO_WEIGHT_TYPES,
@@ -198,8 +199,9 @@ function applyBodyMeasurements(ctx) {
     const characterInfo = ctx.root.CHARACTER_INFO;
 
     // Hero Designer has no Background tab for vehicle, computer, ai, and base2, so its export carries
-    // the humanoid template defaults for them. A vehicle's figure is kept as the base mass that SIZE
-    // doubles at prepare; the other types store null.
+    // the humanoid template defaults for them. A vehicle's export weight is kept as the base mass that
+    // SIZE doubles at prepare, and the rule's 1 m base replaces its export height. The other types
+    // store null.
     if (NO_WEIGHT_TYPES.has(ctx.actor.type)) {
         characterInfo.WEIGHT = null;
     } else if (!(characterInfo.WEIGHT > 0)) {
@@ -209,6 +211,8 @@ function applyBodyMeasurements(ctx) {
 
     if (NO_HEIGHT_TYPES.has(ctx.actor.type) || DERIVED_HEIGHT_TYPES.has(ctx.actor.type)) {
         characterInfo.HEIGHT = null;
+    } else if (ctx.actor.type === "vehicle") {
+        characterInfo.HEIGHT = convertCmToInches(DEFAULT_VEHICLE_HEIGHT_CM);
     } else if (!(characterInfo.HEIGHT > 0)) {
         characterInfo.HEIGHT = convertCmToInches(DEFAULT_CHARACTER_HEIGHT_CM);
         warnBodyMeasurementDefault(ctx, "HEIGHT", defaultHeightText());

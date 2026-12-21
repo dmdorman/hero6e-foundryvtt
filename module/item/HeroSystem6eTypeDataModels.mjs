@@ -3,8 +3,6 @@ import { activeEffectChanges, multiplyFavoringPlayer } from "../utility/active-e
 import {
     DEFAULT_CHARACTER_HEIGHT_CM,
     DEFAULT_CHARACTER_MASS_KG,
-    DEFAULT_VEHICLE_HEIGHT_CM,
-    NO_HEIGHT_TYPES,
     NO_WEIGHT_TYPES,
     baseHeightMeters,
 } from "../utility/body-measurements.mjs";
@@ -28,7 +26,6 @@ import { roundFavorPlayerAwayFromZero } from "../utility/round.mjs";
 import {
     calculateVelocityInSystemUnits,
     convertCmToInches,
-    convertInchesToCm,
     convertKgToLbs,
     convertLbsToKg,
 } from "../utility/units.mjs";
@@ -2290,36 +2287,6 @@ export class HeroActorCharacterModel extends foundry.abstract.DataModel {
     }
 }
 
-/**
- * The height before body-affecting powers double it: a stored input, a Base Size table row, or nothing.
- *
- * @param {string} type The actor type.
- * @param {HeroActorModel} model The actor model holding CHARACTER_INFO and the characteristics.
- *
- * @returns {number|null} Height in metres, or null when the type has no height.
- */
-function baseHeightMetres(type, model) {
-    if (type === "vehicle") {
-        return DEFAULT_VEHICLE_HEIGHT_CM / 100;
-    }
-
-    if (type === "base2") {
-        return baseHeightMeters(model.characteristics.basesize?.value || 0);
-    }
-
-    if (NO_HEIGHT_TYPES.has(type)) {
-        return null;
-    }
-
-    const storedHeightIn = model.CHARACTER.CHARACTER_INFO.HEIGHT;
-
-    if (!storedHeightIn) {
-        return null;
-    }
-
-    return convertInchesToCm(storedHeightIn) / 100;
-}
-
 export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDataModel) {
     static defineSchema() {
         return {
@@ -2511,7 +2478,7 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
             sizeLevels,
         });
 
-        const baseHeight = baseHeightMetres(actor.type, this);
+        const baseHeight = baseHeightMeters(actor.type, this);
 
         Object.assign(this.encumbrance, {
             massExponent: exponent,

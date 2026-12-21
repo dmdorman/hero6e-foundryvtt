@@ -8791,7 +8791,7 @@ export function registerUploadTests(quench) {
                             it("description", function () {
                                 assert.equal(
                                     item.system.description,
-                                    `Density Increase (3200 kg mass, +25 STR, +5 PD/ED, -5" KB)`,
+                                    `Density Increase (3200 kg mass (32x), +25 STR, +5 PD/ED, -5" KB)`,
                                 );
                             });
 
@@ -8873,7 +8873,7 @@ export function registerUploadTests(quench) {
                             it("description", function () {
                                 assert.equal(
                                     item.system.description,
-                                    `Density Increase (3200 kg mass, +0 STR, +5 PD/ED, -5" KB) (25 Active Points); No STR Increase (-1/2)`,
+                                    `Density Increase (3200 kg mass (32x), +0 STR, +5 PD/ED, -5" KB) (25 Active Points); No STR Increase (-1/2)`,
                                 );
                             });
 
@@ -8935,7 +8935,7 @@ export function registerUploadTests(quench) {
                             it("description", function () {
                                 assert.equal(
                                     item.system.description,
-                                    `Density Increase (3200 kg mass, +25 STR, +5 ED, -5" KB) (25 Active Points); No Defense Increase (does not provide PD; -1/4)`,
+                                    `Density Increase (3200 kg mass (32x), +25 STR, +5 ED, -5" KB) (25 Active Points); No Defense Increase (does not provide PD; -1/4)`,
                                 );
                             });
 
@@ -9008,7 +9008,7 @@ export function registerUploadTests(quench) {
                             it("description", function () {
                                 assert.equal(
                                     item.system.description,
-                                    `Density Increase (3200 kg mass, +25 STR, +5 PD, -5" KB) (25 Active Points); No Defense Increase (does not provide ED; -1/4)`,
+                                    `Density Increase (3200 kg mass (32x), +25 STR, +5 PD, -5" KB) (25 Active Points); No Defense Increase (does not provide ED; -1/4)`,
                                 );
                             });
 
@@ -9081,7 +9081,7 @@ export function registerUploadTests(quench) {
                             it("description", function () {
                                 assert.equal(
                                     item.system.description,
-                                    `Density Increase (3200 kg mass, +25 STR, -5" KB) (25 Active Points); No Defense Increase (does not provide PD or ED; -1/2)`,
+                                    `Density Increase (3200 kg mass (32x), +25 STR, -5" KB) (25 Active Points); No Defense Increase (does not provide PD or ED; -1/2)`,
                                 );
                             });
 
@@ -9153,7 +9153,7 @@ export function registerUploadTests(quench) {
                             it("description", function () {
                                 assert.equal(
                                     item.system.description,
-                                    `Density Increase (3200 kg mass, +25 STR, +5 PD/ED, -10m KB)`,
+                                    `Density Increase (3200 kg mass (32x), +25 STR, +5 PD/ED, -10m KB)`,
                                 );
                             });
 
@@ -9235,7 +9235,7 @@ export function registerUploadTests(quench) {
                             it("description", function () {
                                 assert.equal(
                                     item.system.description,
-                                    `Density Increase (3200 kg mass, +0 STR, +5 PD/ED, -10m KB) (20 Active Points); No STR Increase (-1)`,
+                                    `Density Increase (3200 kg mass (32x), +0 STR, +5 PD/ED, -10m KB) (20 Active Points); No STR Increase (-1)`,
                                 );
                             });
 
@@ -9297,7 +9297,7 @@ export function registerUploadTests(quench) {
                             it("description", function () {
                                 assert.equal(
                                     item.system.description,
-                                    `Density Increase (3200 kg mass, +25 STR, +5 ED, -10m KB), No Defense Increase (does not provide PD; +0)`,
+                                    `Density Increase (3200 kg mass (32x), +25 STR, +5 ED, -10m KB), No Defense Increase (does not provide PD; +0)`,
                                 );
                             });
 
@@ -9370,7 +9370,7 @@ export function registerUploadTests(quench) {
                             it("description", function () {
                                 assert.equal(
                                     item.system.description,
-                                    `Density Increase (3200 kg mass, +25 STR, +5 PD, -10m KB), No Defense Increase (does not provide ED; +0)`,
+                                    `Density Increase (3200 kg mass (32x), +25 STR, +5 PD, -10m KB), No Defense Increase (does not provide ED; +0)`,
                                 );
                             });
 
@@ -9443,7 +9443,7 @@ export function registerUploadTests(quench) {
                             it("description", function () {
                                 assert.equal(
                                     item.system.description,
-                                    `Density Increase (3200 kg mass, +25 STR, -10m KB) (20 Active Points); No Defense Increase (does not provide PD or ED; -1/4)`,
+                                    `Density Increase (3200 kg mass (32x), +25 STR, -10m KB) (20 Active Points); No Defense Increase (does not provide PD or ED; -1/4)`,
                                 );
                             });
 
@@ -12834,11 +12834,7 @@ export function registerUploadTests(quench) {
                     it("a vehicle export keeps its placeholder weight as the base", function () {
                         // The export's own placeholder figure, kept untouched. Hero Designer writes 100 kg
                         // as 220.4622476037958 lb, a hair off this client's conversion.
-                        assert.closeTo(
-                            vehicleActor.system.CHARACTER.CHARACTER_INFO.WEIGHT,
-                            220.4622476037958,
-                            1e-9,
-                        );
+                        assert.closeTo(vehicleActor.system.CHARACTER.CHARACTER_INFO.WEIGHT, 220.4622476037958, 1e-9);
                     });
 
                     it("the derived body mass doubles the base by SIZE", function () {
@@ -12846,8 +12842,14 @@ export function registerUploadTests(quench) {
                         assert.closeTo(vehicleActor.system.encumbrance.bodyMassKg, 25600, 0.01);
                     });
 
-                    it("a vehicle export stores no height and derives it from SIZE", function () {
-                        assert.isNull(vehicleActor.system.CHARACTER.CHARACTER_INFO.HEIGHT);
+                    it("a vehicle export stores the 1 m height base and derives height from SIZE", function () {
+                        // Hero Designer writes the humanoid 200 cm default here; the rule replaces it with
+                        // the vehicle's own base.
+                        assert.closeTo(
+                            vehicleActor.system.CHARACTER.CHARACTER_INFO.HEIGHT,
+                            convertCmToInches(100),
+                            1e-9,
+                        );
 
                         // 1 m at size 0 doubled eight steps: 256 m.
                         assert.strictEqual(vehicleActor.system.encumbrance.heightMetres, 256);

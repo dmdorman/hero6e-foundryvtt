@@ -969,14 +969,14 @@ export function registerItemActiveEffectSyncTests(quench) {
                         assert.strictEqual(heightMetres, 4);
                     });
 
-                    it("vehicle creation stores 100 kg as its base and derives 1 m from its size 0", async function () {
+                    it("vehicle creation stores 100 kg and 1 m as its bases", async function () {
                         const { weight, height, bodyMassKg, heightMetres } = await createAndReadBodyMeasurements(
                             this,
                             "vehicle",
                         );
 
                         assert.closeTo(weight, convertKgToLbs(100), 1e-6);
-                        assert.isNull(height);
+                        assert.closeTo(height, convertCmToInches(100), 1e-6);
                         assert.strictEqual(bodyMassKg, 100);
                         assert.strictEqual(heightMetres, 1);
                     });

@@ -35,10 +35,18 @@ import {
 import { createDefenseProfile } from "./utility/defense.mjs";
 import * as heroEncounter from "./utility/encounter/encounter.mjs";
 import { FrozenSet, freezeDeep } from "./utility/freeze-helpers.mjs";
+import {
+    DEFAULT_CHARACTER_HEIGHT_CM,
+    DEFAULT_CHARACTER_MASS_KG,
+    NO_WEIGHT_TYPES,
+    baseHeightMeters,
+} from "./utility/body-measurements.mjs";
 import { reachSystemUnits } from "./utility/mass.mjs";
 import { roundFavorPlayerAwayFromZero, roundFavorPlayerTowardsZero } from "./utility/round.mjs";
 import {
     convertHexesToSystemUnits,
+    convertLbsToKg,
+    convertMetersToSystemUnits,
     formatLiftKg,
     getRoundedUpDistanceInSystemUnits,
     getSystemDisplayUnits,
@@ -437,16 +445,6 @@ HERO.GROWTH_6E_CATEGORIES = freezeDeep({
     GIGANTIC: { steps: 4 },
     GARGANTUAN: { steps: 5 },
     COLOSSAL: { steps: 6 },
-});
-
-/** The printed mass, height, and width figures for each 6e Growth category. */
-HERO.GROWTH_6E_DISPLAY = freezeDeep({
-    LARGE: { mass: "101-800 kg", tall: "Up to 4m", wide: "Up to 2m" },
-    ENORMOUS: { mass: "801-6,400 kg", tall: "5-8m", wide: "3-4m" },
-    HUGE: { mass: "6,401-50,000 kg", tall: "9-16m", wide: "5-8m" },
-    GIGANTIC: { mass: "50,001-400,000 kg", tall: "17-32m", wide: "9-16m" },
-    GARGANTUAN: { mass: "400,001-3.2 mil kg", tall: "33-64m", wide: "17-32m" },
-    COLOSSAL: { mass: "3.3-25.6 mil kg", tall: "65-125m", wide: "33-64m" },
 });
 
 HERO.martialArtsDamageTypeChoices = [
@@ -6936,6 +6934,83 @@ HERO.characteristicHasTypes5e = hasTypesByLabel(HERO.powers5e);
     );
 })();
 
+/**
+ * Display a body-affecting power's multiple as a fraction: 1/2x for one halving, 4x for two doublings.
+ *
+ * @param {number} doublings The power's doublings of the base figure. Negative for halvings.
+ *
+ * @returns {string} The multiple with its x suffix.
+ */
+function doublingDisplay(doublings) {
+    if (doublings < 0) {
+        return `1/${Math.pow(2, -doublings)}x`;
+    }
+
+    return `${Math.pow(2, doublings)}x`;
+}
+
+/**
+ * The height this power multiplies: the actor's base height, or the standard 2 m body when the item
+ * has no actor or the actor stores no height.
+ *
+ * @param {HeroSystem6eItem} item The power item.
+ *
+ * @returns {number} Height in meters.
+ */
+function noteBaseHeightMeters(item) {
+    const base = item.actor ? baseHeightMeters(item.actor.type, item.actor.system) : null;
+
+    if (base === null) {
+        return DEFAULT_CHARACTER_HEIGHT_CM / 100;
+    }
+
+    return base;
+}
+
+/**
+ * The mass this power multiplies: the actor's stored weight, or the standard 100 kg body when the
+ * item has no actor. Null when the actor's type stores no weight.
+ *
+ * @param {HeroSystem6eItem} item The power item.
+ *
+ * @returns {number|null} Mass in kilograms, or null for computer, AI, and base.
+ */
+function noteBaseMassKg(item) {
+    if (!item.actor) {
+        return DEFAULT_CHARACTER_MASS_KG;
+    }
+
+    if (NO_WEIGHT_TYPES.has(item.actor.type)) {
+        return null;
+    }
+
+    const storedWeightLbs = item.actor.system.CHARACTER.CHARACTER_INFO.WEIGHT;
+
+    if (!storedWeightLbs) {
+        return DEFAULT_CHARACTER_MASS_KG;
+    }
+
+    return convertLbsToKg(storedWeightLbs);
+}
+
+/**
+ * A mass clause for a power note: the base times the power's doublings, trimmed of float noise.
+ *
+ * @param {number|null} baseMassKg The actor's base mass. Null answers a multiple-only clause.
+ * @param {number} doublings The power's doublings of the base mass.
+ *
+ * @returns {string} A clause like `400 kg mass (4x)`, or `mass (4x)` when there is no base.
+ */
+function noteMassClause(baseMassKg, doublings) {
+    if (baseMassKg === null) {
+        return `mass (${doublingDisplay(doublings)})`;
+    }
+
+    const massKg = baseMassKg * Math.pow(2, doublings);
+
+    return `${Number(massKg.toPrecision(6))} kg mass (${doublingDisplay(doublings)})`;
+}
+
 (function addPowersToPowerList() {
     addPower(
         {
@@ -7388,8 +7463,12 @@ HERO.characteristicHasTypes5e = hasTypesByLabel(HERO.powers5e);
                 const noStrIncrease = item.modifiers.find((mod) => mod.XMLID === "NOSTRINCREASE");
 
                 const strDisplay = `+${noStrIncrease ? 0 : item.system.LEVELS * 5} STR`;
-                const massDisplay = `${Math.pow(2, item.system.LEVELS) * 100} kg mass`;
-                const kbDisplay = `-${hexDistanceToSystemDisplayString(item.system.LEVELS, item.actor.is5e)} KB`;
+
+                // The mass is this power alone at full power, applied to the actor's stored weight.
+                // Other multipliers are ignored by design.
+                const massDisplay = noteMassClause(noteBaseMassKg(item), item.system.LEVELS);
+
+                const kbDisplay = `-${hexDistanceToSystemDisplayString(item.system.LEVELS, item.is5e)} KB`;
                 const defenseDisplay = (() => {
                     const noDefIncrease = item.modifiers.find((mod) => mod.XMLID === "NODEFINCREASE");
                     // NODEFINCREASE allows for ED, PD, or EDPD as option.
@@ -7404,7 +7483,7 @@ HERO.characteristicHasTypes5e = hasTypesByLabel(HERO.powers5e);
 
                 const details = [massDisplay, strDisplay, defenseDisplay, kbDisplay].filter(Boolean).join(", ");
 
-                return `${item.system.ALIAS} (${details})`;
+                return `${item.system.ALIAS || item.system.XMLID} (${details})`;
             },
             activeEffect: function (item) {
                 const noStrIncrease = item.modifiers.find((mod) => mod.XMLID === "NOSTRINCREASE");
@@ -7945,8 +8024,6 @@ HERO.characteristicHasTypes5e = hasTypesByLabel(HERO.powers5e);
 
                 const category = HERO.GROWTH_6E_CATEGORIES[categoryName];
 
-                const display = HERO.GROWTH_6E_DISPLAY[categoryName];
-
                 const steps = category.steps;
 
                 return {
@@ -7960,12 +8037,43 @@ HERO.characteristicHasTypes5e = hasTypesByLabel(HERO.powers5e);
                     reach: reachSystemUnits({ is5e: false, growthLevels: 0, growthCategory: categoryName }),
                     running: 12 * steps,
                     kb: 6 * steps,
-                    mass: display.mass,
                     dcv: 2 * steps,
                     perception: 2 * steps,
-                    tall: display.tall,
-                    wide: display.wide,
+                    steps: steps,
                 };
+            },
+            descriptionFactory: function (item) {
+                // Growth6e is a static template. LEVELS are ignored, instead use OPTIONID.
+                // The size figures are this power alone at full power, applied to the actor's base
+                // height and weight. Other multipliers are ignored by design.
+                const details = this.details(item);
+
+                const baseHeight = noteBaseHeightMeters(item);
+                const baseMass = noteBaseMassKg(item);
+
+                // The book's standard body is 2 m x 1 m, so width is half the base height.
+                const tallMeters = baseHeight * Math.pow(2, details.steps);
+                const wideMeters = (baseHeight / 2) * Math.pow(2, details.steps);
+
+                const parts = [
+                    `+${details.str} STR`,
+                    `+${details.con} CON`,
+                    `+${details.pre} PRE`,
+                    `+${details.pd} PD`,
+                    `+${details.ed} ED`,
+                    `+${details.body} BODY`,
+                    `+${details.stun} STUN`,
+                    `+${details.reach}m Reach`,
+                    `+${details.running}m Running`,
+                    `-${details.kb}m KB`,
+                    noteMassClause(baseMass, 3 * details.steps),
+                    `-${details.dcv} DCV`,
+                    `+${details.perception} to PER Rolls to perceive character`,
+                    `${Number(tallMeters.toPrecision(4))} m tall (${doublingDisplay(details.steps)})`,
+                    `${Number(wideMeters.toPrecision(4))} m wide (${doublingDisplay(details.steps)})`,
+                ];
+
+                return `${item.system.ALIAS || item.system.XMLID} (${parts.join(", ")})`;
             },
             activeEffect: function (item) {
                 const ae = {
@@ -8070,13 +8178,48 @@ HERO.characteristicHasTypes5e = hasTypesByLabel(HERO.powers5e);
                     stun: parseInt(item.system.LEVELS),
                     reach: Math.pow(2, Math.floor(item.system.LEVELS / 3)),
                     kb: parseInt(item.system.LEVELS),
-                    mass: (Math.pow(2, item.system.LEVELS) * 100).toLocaleString() + " kg",
                     dcv: 2 * Math.floor(item.system.LEVELS / 3),
                     perception: 2 * Math.floor(item.system.LEVELS / 3),
-                    tall: Math.pow(2, Math.floor(item.system.LEVELS / 3)) * 2,
-                    wide: Math.pow(2, Math.floor(item.system.LEVELS / 3)),
                 };
                 return result;
+            },
+            descriptionFactory: function (item) {
+                // The size figures are this power alone at full power, applied to the actor's base
+                // height and weight. Other multipliers are ignored by design.
+                const details = this.details(item);
+
+                const heightDoublings = Math.floor(parseInt(item.system.LEVELS) / 3);
+                const massDoublings = parseInt(item.system.LEVELS);
+
+                const baseHeight = noteBaseHeightMeters(item);
+                const baseMass = noteBaseMassKg(item);
+
+                // The book's standard body is 2 m x 1 m, so width is half the base height.
+                const tallMeters = baseHeight * Math.pow(2, heightDoublings);
+                const wideMeters = (baseHeight / 2) * Math.pow(2, heightDoublings);
+
+                // 5e prints distances in system inches.
+                const tallDisplay = convertMetersToSystemUnits(tallMeters, true);
+                const wideDisplay = convertMetersToSystemUnits(wideMeters, true);
+
+                // A 5e Growth below 3 levels grants no DCV and no perception change. The plus sign
+                // says the power grants zero; a bare 0 would read as setting the characteristic.
+                const dcvDisplay = details.dcv === 0 ? "+0" : `-${details.dcv}`;
+
+                const parts = [
+                    `+${details.str} STR`,
+                    `+${details.body} BODY`,
+                    `+${details.stun} STUN`,
+                    `+${details.reach}" Reach`,
+                    `-${details.kb}" KB`,
+                    noteMassClause(baseMass, massDoublings),
+                    `${dcvDisplay} DCV`,
+                    `+${details.perception} to PER Rolls to perceive character`,
+                    `${Number(tallDisplay.toPrecision(4))}" tall (${doublingDisplay(heightDoublings)})`,
+                    `${Number(wideDisplay.toPrecision(4))}" wide (${doublingDisplay(heightDoublings)})`,
+                ];
+
+                return `${item.system.ALIAS || item.system.XMLID} (${parts.join(", ")})`;
             },
             activeEffect: function (item) {
                 const ae = {
@@ -8718,10 +8861,32 @@ HERO.characteristicHasTypes5e = hasTypesByLabel(HERO.powers5e);
                 return null;
             },
             baseEffectDicePartsBundle: noDamageBaseEffectDicePartsBundle,
-            activeEffect: function (item) {
+            descriptionFactory: function (item) {
                 // 6e Shrinking (1 m tall, 12.5 kg mass, -2 PER Rolls to perceive character, +2 DCV, takes +6m KB)
-                // 5e Shrinking (1 m tall, 12.5 kg mass, -2 PER Rolls to perceive character, +2 DCV)
+                // The size figures are this power alone at full power, applied to the actor's base
+                // height and weight. Other multipliers are ignored by design.
+                const shrinkingLevels = parseInt(item.system.LEVELS);
 
+                const heightDoublings = -shrinkingLevels;
+                const massDoublings = -3 * shrinkingLevels;
+
+                const tallMeters = noteBaseHeightMeters(item) * Math.pow(2, heightDoublings);
+                const tallDisplay = convertMetersToSystemUnits(tallMeters, item.is5e);
+
+                // 5e prints the inch mark tight to the figure; 6e keeps a space before the m.
+                const tallUnits = item.is5e ? '"' : " m";
+
+                const parts = [
+                    `${Number(tallDisplay.toPrecision(4))}${tallUnits} tall (${doublingDisplay(heightDoublings)})`,
+                    noteMassClause(noteBaseMassKg(item), massDoublings),
+                    `-${shrinkingLevels * 2} PER Rolls to perceive character`,
+                    `+${shrinkingLevels * 2} DCV`,
+                    `takes +${shrinkingLevels * (item.is5e ? 3 : 6) + getSystemDisplayUnits(item.is5e)} KB`,
+                ];
+
+                return `${item.system.ALIAS || item.system.XMLID} (${parts.join(", ")})`;
+            },
+            activeEffect: function (item) {
                 const dcvAdd = Math.floor(item.system.LEVELS) * 2;
 
                 const ae = {

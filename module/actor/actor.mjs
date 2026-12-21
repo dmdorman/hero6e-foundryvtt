@@ -17,6 +17,7 @@ import {
 } from "../utility/active-effects.mjs";
 import { Attack, actionToJSON } from "../utility/attack.mjs";
 import {
+    DEFAULT_VEHICLE_HEIGHT_CM,
     DERIVED_HEIGHT_TYPES,
     NO_HEIGHT_TYPES,
     NO_WEIGHT_TYPES,
@@ -36,7 +37,7 @@ import {
 } from "../utility/movement.mjs";
 import { clamp, roundFavorPlayerAwayFromZero, roundFavorPlayerTowardsZero } from "../utility/round.mjs";
 import { doSuccessRoll, generateSuccessChatCard } from "../utility/success-card.mjs";
-import { convertMetersToSystemUnits, kgPerKiloton, kgPerTon } from "../utility/units.mjs";
+import { convertCmToInches, convertMetersToSystemUnits, kgPerKiloton, kgPerTon } from "../utility/units.mjs";
 import {
     base64ToUtf8,
     defaultEditionIs5e,
@@ -149,9 +150,9 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     }
 
     /**
-     * Clears the body fields the actor type's rule stores no figure in. Weight and height that a type
-     * does store arrive from the schema initial or the incoming data; every derived figure answers at
-     * prepare.
+     * Writes the body fields the actor type's rule fixes, and clears the fields a type stores nothing
+     * in. Weight and height that a type stores freely arrive from the schema initial or the incoming
+     * data; every derived figure answers at prepare.
      *
      * @param {object} data - Raw incoming creation data payload object.
      * @param {object} actorChanges - The pending source mutation payload.
@@ -161,7 +162,11 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
         const storesNoHeight = NO_HEIGHT_TYPES.has(this.type) || DERIVED_HEIGHT_TYPES.has(this.type);
 
-        if (!storesNoWeight && !storesNoHeight) {
+        // A vehicle's height base is the Vehicle Size table's 1 m at SIZE 0. The stored field carries
+        // that base, and its 100 kg mass base arrives from the schema initial or the export.
+        const storesRuleHeightBase = this.type === "vehicle";
+
+        if (!storesNoWeight && !storesNoHeight && !storesRuleHeightBase) {
             return;
         }
 
@@ -175,6 +180,10 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
         if (storesNoHeight) {
             actorChanges.system.CHARACTER.CHARACTER_INFO.HEIGHT = null;
+        }
+
+        if (storesRuleHeightBase) {
+            actorChanges.system.CHARACTER.CHARACTER_INFO.HEIGHT = convertCmToInches(DEFAULT_VEHICLE_HEIGHT_CM);
         }
     }
 

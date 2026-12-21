@@ -454,6 +454,16 @@ export async function migrateWorld() {
         async (actor) => await removeStoredEncumbranceEffects_5_0_7(actor),
     );
 
+    // 5.0.7 stores a vehicle's height base in CHARACTER_INFO.HEIGHT. Earlier versions held no figure
+    // there and answered the Vehicle Size table at prepare, so every vehicle gets the size-0 base once.
+    await migrateToVersion(
+        "5.0.7",
+        lastMigration,
+        getAllActorsInGame().filter((actor) => actor.type === "vehicle"),
+        "vehicle height base",
+        async (actor) => await storeVehicleHeightBase_5_0_7(actor),
+    );
+
     // Placeholder for notifying GM of items missing XMLID
     // await migrateToVersion(
     //     game.system.version,
@@ -885,6 +895,28 @@ async function removeStrPenaltiesFromTypesWithoutStr_5_0_4(actor) {
     if (penaltyIds.length !== 0) {
         return actor.deleteEmbeddedDocuments("ActiveEffect", penaltyIds, { render: false });
     }
+}
+
+/**
+ * The Vehicle Size table's size-0 height, in inches. A copy of convertCmToInches(100) from
+ * module/utility/units.mjs, frozen at the version that started storing the base.
+ */
+const VEHICLE_HEIGHT_BASE_INCHES_5_0_7 = 100 / 2.54;
+
+/**
+ * Write the vehicle's height base into CHARACTER_INFO.HEIGHT. Earlier versions held no figure there.
+ *
+ * @param {HeroSystem6eActor} actor Vehicle to write. The queue filter admits vehicles only.
+ */
+async function storeVehicleHeightBase_5_0_7(actor) {
+    if (actor.system.CHARACTER.CHARACTER_INFO.HEIGHT === VEHICLE_HEIGHT_BASE_INCHES_5_0_7) {
+        return;
+    }
+
+    return actor.update(
+        { "system.CHARACTER.CHARACTER_INFO.HEIGHT": VEHICLE_HEIGHT_BASE_INCHES_5_0_7 },
+        { render: false },
+    );
 }
 
 /**
