@@ -363,7 +363,7 @@ export function registerVehicleTests(quench) {
                     let actor;
 
                     const sizeEffect = () =>
-                        actor.effects.find(
+                        Array.from(actor.allApplicableEffects()).find(
                             (effect) => effect.name?.includes("size") && effect.flags[game.system.id]?.size === true,
                         );
                     const sizeEffectChanges = () => {
@@ -447,7 +447,7 @@ export function registerVehicleTests(quench) {
                     let actor;
 
                     const sizeEffect = () =>
-                        actor.effects.find(
+                        Array.from(actor.allApplicableEffects()).find(
                             (effect) => effect.name?.includes("size") && effect.flags[game.system.id]?.size === true,
                         );
                     const sizeEffectChanges = () => {

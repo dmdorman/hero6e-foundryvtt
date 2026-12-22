@@ -1001,3 +1001,17 @@ export function activeSingleTrackerCombatFor(actor) {
     }
     return null;
 }
+
+/**
+ * Trim binary float noise from a display figure without rounding real digits.
+ *
+ * Binary noise from unit conversion and doubling lands past the 15th significant digit.
+ * Twelve digits drops that noise and keeps every digit the stored data carries.
+ *
+ * @param {number} value The figure to display.
+ *
+ * @returns {number} The same value, free of noise digits.
+ */
+export function trimFloatNoise(value) {
+    return Number(value.toPrecision(12));
+}

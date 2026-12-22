@@ -464,6 +464,16 @@ export async function migrateWorld() {
         async (actor) => await storeVehicleHeightBase_5_0_7(actor),
     );
 
+    // 5.0.7 builds the size and BASESIZE effects on every allApplicableEffects() walk. Earlier builds
+    // stored them, so every actor gets its stored rows swept once.
+    await migrateToVersion(
+        "5.0.7",
+        lastMigration,
+        getAllActorsInGame(),
+        "stored size effects",
+        async (actor) => await removeStoredSizeEffects_5_0_7(actor),
+    );
+
     // Placeholder for notifying GM of items missing XMLID
     // await migrateToVersion(
     //     game.system.version,
@@ -917,6 +927,24 @@ async function storeVehicleHeightBase_5_0_7(actor) {
         { "system.CHARACTER.CHARACTER_INFO.HEIGHT": VEHICLE_HEIGHT_BASE_INCHES_5_0_7 },
         { render: false },
     );
+}
+
+/**
+ * Delete stored ActiveEffect rows carrying the size or basesize flag, from every actor type.
+ *
+ * The derived effects replaced the stored writes, and the allApplicableEffects override skips stored
+ * rows, so each row is inert until this deletes it.
+ *
+ * @param {HeroSystem6eActor} actor Actor to clean. An unlinked token actor works the same way.
+ */
+async function removeStoredSizeEffects_5_0_7(actor) {
+    const sizeIds = actor.effects
+        .filter((effect) => effect.flags?.[game.system.id]?.size || effect.flags?.[game.system.id]?.basesize)
+        .map((effect) => effect.id);
+
+    if (sizeIds.length !== 0) {
+        return actor.deleteEmbeddedDocuments("ActiveEffect", sizeIds, { render: false });
+    }
 }
 
 /**

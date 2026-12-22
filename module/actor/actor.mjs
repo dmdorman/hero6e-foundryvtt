@@ -21,8 +21,8 @@ import {
     DERIVED_HEIGHT_TYPES,
     NO_HEIGHT_TYPES,
     NO_WEIGHT_TYPES,
-    vehicleDimensionMeters,
-} from "../utility/body-measurements.mjs";
+    vehicleBounds,
+} from "../utility/actor-measurements.mjs";
 import { HeroObjectCacheMixin } from "../utility/cache.mjs";
 import { characteristicValueToDiceParts } from "../utility/damage.mjs";
 import {
@@ -37,7 +37,13 @@ import {
 } from "../utility/movement.mjs";
 import { clamp, roundFavorPlayerAwayFromZero, roundFavorPlayerTowardsZero } from "../utility/round.mjs";
 import { doSuccessRoll, generateSuccessChatCard } from "../utility/success-card.mjs";
-import { convertCmToInches, convertMetersToSystemUnits, kgPerKiloton, kgPerTon } from "../utility/units.mjs";
+import {
+    convertCmToInches,
+    convertLbsToKg,
+    convertMetersToSystemUnits,
+    kgPerKiloton,
+    kgPerTon,
+} from "../utility/units.mjs";
 import {
     base64ToUtf8,
     defaultEditionIs5e,
@@ -46,6 +52,7 @@ import {
     getCharacteristicInfoArrayForActor,
     squelch,
     tokenEducatedGuess,
+    trimFloatNoise,
     whisperUserTargetsForActor,
 } from "../utility/util.mjs";
 import { HeroSystem6eActorActiveEffects } from "./actor-active-effects.mjs";
@@ -1234,15 +1241,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         // 1. CHARACTERISTIC & TRAIT CALCULATIONS (Alters changed payload inline)
         // =========================================================================
 
-        // BOTH 5e and 6e vehicles must process size calculations!
-        if (
-            (systemData.characteristics &&
-                ("size" in systemData.characteristics || "basesize" in systemData.characteristics)) ||
-            this.type === "vehicle"
-        ) {
-            await this.applySizeEffect(changed, options, userId);
-        }
-
         // Recompute 5e figured (SPD) and calculated (OCV/DCV/OMCV/DMCV) characteristics when their
         // source primaries change, merging the derived max/value into `changed` so they commit
         // atomically in this same write. This evaluates the config formulas by temporarily patching the
@@ -1525,50 +1523,94 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         }
     }
 
-    sizeDetails(size) {
-        // An explicit size of 0 is a valid override; only fall back to the actor when no usable size is given.
-        const overrideSize = parseInt(size);
-        let _size = Math.max(0, Number.isNaN(overrideSize) ? this.getCharacteristic("size")?.value || 0 : overrideSize);
-        if (this.type === "base2") {
-            _size =
-                6 +
-                Math.max(0, Number.isNaN(overrideSize) ? this.getCharacteristic("basesize")?.value || 0 : overrideSize);
+    /**
+     * The figures and note for a vehicle's SIZE characteristic.
+     *
+     * @param {number} size The SIZE characteristic value to answer for.
+     *
+     * @returns {{length: number, width: number, height: number, volume: number, area: number,
+     *            dcv: number, mass: number, str: number, kbResistance: number, body: number,
+     *            description: string}} The Vehicle Size figures the book prints, in the edition's
+     *            units — metres and cubic metres in 6e, hexes in 5e — plus the note the sheet prints.
+     */
+    vehicleSizeDetails(size) {
+        const _size = Math.max(0, size);
+
+        const bounds = vehicleBounds(_size);
+        const is5e = this.system.is5e;
+
+        // The 5e chart prints length, width, and area in hexes and no height, so the engine treats height as width.
+        const values = {
+            length: is5e ? bounds.lengthHexes : bounds.lengthMeters,
+            width: is5e ? bounds.widthHexes : bounds.widthMeters,
+            height: is5e ? bounds.widthHexes : bounds.heightMeters,
+            volume: is5e ? 0 : bounds.volumeCubicMeters,
+            area: is5e ? bounds.areaHexes : 0,
+            dcv: -Math.floor((_size * 2) / 3),
+            mass: convertLbsToKg(this.system.CHARACTER.CHARACTER_INFO.WEIGHT) * Math.pow(2, _size),
+            str: _size * 5,
+            kbResistance: _size,
+            body: _size,
+        };
+
+        const noteParts = [];
+
+        if (values.str) {
+            noteParts.push(`+${values.str} STR`);
         }
 
-        const values =
-            this.type === "base2"
-                ? {
-                      length: 0,
-                      width: 0,
-                      height: 0,
-                      volume: 0,
-                      dcv: -Math.floor((_size * 2) / 3), // 5e has DCV penalty to base/vehicle. 6e has OCV bonus to attacker. Need to distinguish.
-                      mass: 0,
-                      str: 0, // TODO: bases don't have STR so this really shouldn't be here.
-                      kbResistance: 0, // TODO: bases don't have STR so this really shouldn't be here.
-                      body: 0,
-                  }
-                : {
-                      // Length, width, and height in metres; volume in cubic metres.
-                      length: vehicleDimensionMeters(_size),
-                      width: vehicleDimensionMeters(_size),
-                      height: vehicleDimensionMeters(_size),
-                      volume: Math.pow(vehicleDimensionMeters(_size), 3),
-                      dcv: -Math.floor((_size * 2) / 3),
-                      mass: 0,
-                      str: _size * 5,
-                      kbResistance: _size,
-                      body: _size,
-                  };
-        values.description =
-            _size > 0
-                ? // `L${values.length}, W${values.width}, ` +
-                  // `H${values.height}, V${values.volume}, ` +
-                  `${values.dcv ? `DCV${values.dcv}, ` : ``}` +
-                  // `Mass${values.mass}, ` +
-                  `STR+${values.str}, KB-${values.kbResistance}, BODY+${values.body}`
-                : "";
+        if (values.body) {
+            noteParts.push(`+${values.body} BODY`);
+        }
+
+        if (values.kbResistance) {
+            noteParts.push(`-${values.kbResistance}${is5e ? '"' : "m"} KB`);
+        }
+
+        if (values.mass) {
+            noteParts.push(`${trimFloatNoise(values.mass)} kg mass`);
+        }
+
+        if (values.dcv) {
+            noteParts.push(is5e ? `${values.dcv} DCV` : `+${-values.dcv} OCV to attack`);
+        }
+
+        const displayFigure = (value) => Number(value.toFixed(2));
+
+        if (is5e) {
+            noteParts.push(
+                `${displayFigure(values.length)} hex long, ${displayFigure(values.width)} hex wide, ${displayFigure(values.area)} hex area`,
+            );
+        } else {
+            noteParts.push(
+                `${displayFigure(values.length)} m long, ${displayFigure(values.width)} m wide, ${displayFigure(values.height)} m tall, ${displayFigure(values.volume)} m³ volume`,
+            );
+        }
+
+        // A size 0 vehicle buys nothing, so its note is empty even though the bounds and base mass are nonzero.
+        values.description = _size > 0 ? noteParts.join(", ") : "";
+
         return values;
+    }
+
+    /**
+     * The to-hit figure and note for a base's BASESIZE characteristic.
+     *
+     * @param {number} size The BASESIZE characteristic value to answer for.
+     *
+     * @returns {{dcv: number, description: string}} The to-hit figure, negative, and the note the
+     *            sheet prints.
+     */
+    baseSizeDetails(size) {
+        const baseSize = Math.max(0, size);
+
+        // The chart prints one magnitude under two labels: the 5e DCV column and the 6e OCV+ column.
+        const dcv = -4 - Math.floor((baseSize * 2) / 3);
+
+        return {
+            dcv,
+            description: this.system.is5e ? `${dcv} DCV` : `+${-dcv} OCV to attack`,
+        };
     }
 
     // Compute figured-characteristic dependencies (e.g. 5e PD figured from STR) of changedCharKey.
@@ -2277,73 +2319,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         };
     }
 
-    async applySizeEffect(changed) {
-        // During _preUpdate this.system still holds the pre-update value; prefer the pending one.
-        const sizeKey = this.type === "base2" ? "basesize" : "size";
-        const pendingSize = changed?.system?.characteristics?.[sizeKey]?.value;
-        const size = parseInt(pendingSize ?? this.getCharacteristic(sizeKey)?.value ?? 0);
-        const _sizeDetails = this.sizeDetails(size);
-
-        let activeEffect =
-            this.effects.find(
-                (effect) => effect.name?.includes("size") && effect.flags[game.system.id]?.size === true,
-            ) || {};
-        if (_sizeDetails.body) {
-            activeEffect.name = `size${size}`;
-            activeEffect.img ??= "icons/svg/aura.svg";
-            activeEffect.flags ??= {
-                [game.system.id]: {
-                    size: true,
-                },
-            };
-            const changes = [];
-
-            // FIXME: This is a DCV penalty to the base/vehicle in 5e and an OCV bonus to the attacker in 6e. Because it's
-            // an OCV bonus to the attacker this isn't quite right but we always add it last so that it's not halved if
-            // the defenders DCV is halved. Note that we are not affecting the attacker OCV which could be halved: this is not perfect.
-            changes.push({
-                key: "system.characteristics.dcv.max",
-                value: _sizeDetails.dcv,
-                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                priority: this.is5e
-                    ? CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD
-                    : CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.OVERRIDE, // 6e don't allow this to be halved - see note above
-            });
-
-            changes.push({
-                key: "system.characteristics.str.max",
-                value: _sizeDetails.str,
-                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-            });
-            changes.push({
-                key: "kbResistance",
-                value: _sizeDetails.kbResistance,
-                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-            });
-            changes.push({
-                key: "system.characteristics.body.max",
-                value: _sizeDetails.body,
-                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-            });
-            activeEffect = foundry.utils.mergeObject(activeEffect, {
-                "system.changes": changes,
-            });
-
-            if (activeEffect.id) {
-                await activeEffect.update({ name: activeEffect.name, "system.changes": activeEffect.system.changes });
-            } else {
-                await this.createEmbeddedDocuments("ActiveEffect", [activeEffect]);
-            }
-        } else {
-            if (activeEffect.id) {
-                await activeEffect.delete();
-            }
-        }
-    }
-
     /**
      * Get the encumbrance penalty ActiveEffects this actor holds.
      *
@@ -2354,19 +2329,22 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     }
 
     /**
-     * Yield every ActiveEffect that applies to this actor, including the derived carried-weight penalty.
+     * Yield every ActiveEffect that applies to this actor, including the derived carried-weight, size,
+     * and BASESIZE effects.
      *
-     * The penalty is built here rather than written to the database. Data preparation runs on every client on
-     * every update, so the band follows the gear and the STR with no write, no ordering, and nothing to sweep.
+     * These effects are built here rather than written to the database. Data preparation runs on every client on
+     * every update, so each figure follows its characteristic with no write, no ordering, and nothing to sweep.
      *
-     * Persisted effects carrying the encumbrance flag are skipped. They are the rows this derivation replaces,
-     * and applying both would charge the penalty twice.
+     * Persisted effects carrying the encumbrance, size, or basesize flag are skipped. They are the rows
+     * these derivations replace, and applying both would charge the figure twice.
      *
      * @yields {ActiveEffect} One applicable effect at a time.
      */
     *allApplicableEffects() {
         for (const effect of super.allApplicableEffects()) {
-            if (effect.flags?.[game.system.id]?.encumbrance) {
+            const systemFlags = effect.flags?.[game.system.id];
+
+            if (systemFlags?.encumbrance || systemFlags?.size || systemFlags?.basesize) {
                 continue;
             }
 
@@ -2378,6 +2356,127 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         if (carriedWeightPenalty) {
             yield carriedWeightPenalty;
         }
+
+        const sizeEffect = this._derivedSizeEffect();
+
+        if (sizeEffect) {
+            yield sizeEffect;
+        }
+
+        const baseSizeEffect = this._derivedBaseSizeEffect();
+
+        if (baseSizeEffect) {
+            yield baseSizeEffect;
+        }
+    }
+
+    /**
+     * Build the size ActiveEffect from this actor's SIZE characteristic.
+     *
+     * @returns {HeroSystem6eActorActiveEffects|null} The size effect, or null when SIZE buys no BODY.
+     */
+    _derivedSizeEffect() {
+        // allApplicableEffects runs during document construction, before the characteristic nodes exist.
+        if (!this.system?.characteristics) {
+            return null;
+        }
+
+        const size = this.getCharacteristic("size").value;
+        const sizeDetails = this.vehicleSizeDetails(size);
+
+        if (!sizeDetails.body) {
+            return null;
+        }
+
+        const changes = [
+            {
+                // FIXME: This is a DCV penalty to the base/vehicle in 5e and an OCV bonus to the attacker in 6e. Because it's
+                // an OCV bonus to the attacker this isn't quite right but we always add it last so that it's not halved if
+                // the defenders DCV is halved. Note that we are not affecting the attacker OCV which could be halved: this is not perfect.
+                key: "system.characteristics.dcv.max",
+                value: sizeDetails.dcv,
+                mode: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                priority: this.is5e
+                    ? CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD
+                    : CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.OVERRIDE, // 6e don't allow this to be halved - see note above
+            },
+            {
+                key: "system.characteristics.str.max",
+                value: sizeDetails.str,
+                mode: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
+            },
+            {
+                key: "kbResistance",
+                value: sizeDetails.kbResistance,
+                mode: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
+            },
+            {
+                key: "system.characteristics.body.max",
+                value: sizeDetails.body,
+                mode: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
+            },
+        ];
+
+        return new CONFIG.ActiveEffect.documentClass(
+            {
+                name: `size${size}`,
+                img: "icons/svg/aura.svg",
+                origin: this.uuid,
+                flags: {
+                    [game.system.id]: {
+                        size: true,
+                    },
+                },
+                changes: changes,
+            },
+            { parent: this },
+        );
+    }
+
+    /**
+     * Build the BASESIZE DCV ActiveEffect for a 5e base. 6e yields nothing: its figure is an OCV bonus
+     * to attackers in the base's zone, which needs a placeable area effect that does not exist yet.
+     *
+     * @returns {HeroSystem6eActorActiveEffects|null} The effect, or null for every other actor.
+     */
+    _derivedBaseSizeEffect() {
+        if (!this.system?.characteristics) {
+            return null;
+        }
+
+        if (this.type !== "base2" || !this.is5e) {
+            return null;
+        }
+
+        const size = this.getCharacteristic("basesize").value;
+        const details = this.baseSizeDetails(size);
+
+        const changes = [
+            {
+                key: "system.characteristics.dcv.max",
+                value: details.dcv,
+                mode: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
+            },
+        ];
+
+        return new CONFIG.ActiveEffect.documentClass(
+            {
+                name: `basesize${size}`,
+                img: "icons/svg/aura.svg",
+                origin: this.uuid,
+                flags: {
+                    [game.system.id]: {
+                        basesize: true,
+                    },
+                },
+                changes: changes,
+            },
+            { parent: this },
+        );
     }
 
     /**
@@ -2664,8 +2763,8 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             const effectsObj = HeroSystem6eActorActiveEffects.statusEffectsObj;
             const effectIdsToDelete = [];
 
-            // Only timed effects and status conditions: permanent effects (the durationless size
-            // AE, GM-authored buffs) must survive a full heal. Statuses are checked explicitly
+            // Only timed effects and status conditions: permanent effects (GM-authored buffs) must
+            // survive a full heal. Statuses are checked explicitly
             // because V14's isTemporary is duration-only (V13's also counted statuses).
             for (const ae of this.effects) {
                 if (ae.statuses.has(effectsObj.deadEffect.id) || ae.statuses.has(effectsObj.knockedOutEffect.id))
@@ -2728,8 +2827,8 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             console.warn("fullHealth performance concern: Set Characteristics MAX to CORE", end - start);
         }
 
-        // Set Characteristics VALUE to MAX. Computed after the max update above so effects
-        // (re)created during its _preUpdate (e.g. applySizeEffect) are included.
+        // Set Characteristics VALUE to MAX. Computed after the max update above so the values follow
+        // the maxima the effects pipeline just recomputed.
         start = Date.now();
         const fullHealthValues = this._getFullHealthCharacteristicValues(fullHealthMaxByCharacteristic);
         const characteristicChangesValue = {};
@@ -2784,8 +2883,8 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     /**
      * Full-health value for every characteristic: the full-health max with non-status active
      * effects re-applied, so mid-session AID/DRAIN adjustments survive a full heal while status
-     * overlays do not. Reads the actor's current effects, so call it after any update that
-     * (re)creates effects (e.g. applySizeEffect via _preUpdate). Shared by fullHealth() and the
+     * overlays do not. Reads the actor's current effects, so call it after any update that changes
+     * effect-bearing data. Shared by fullHealth() and the
      * upload path so the two cannot drift.
      */
     _getFullHealthCharacteristicValues(fullHealthMaxByCharacteristic = this._getFullHealthCharacteristicMaxes()) {

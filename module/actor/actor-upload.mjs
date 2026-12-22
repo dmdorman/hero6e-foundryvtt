@@ -7,7 +7,7 @@ import {
     DERIVED_HEIGHT_TYPES,
     NO_HEIGHT_TYPES,
     NO_WEIGHT_TYPES,
-} from "../utility/body-measurements.mjs";
+} from "../utility/actor-measurements.mjs";
 import { HeroProgressBar } from "../utility/progress-bar.mjs";
 import {
     convertCmToInches,
@@ -186,7 +186,7 @@ function actorTypeFromTemplate(templateType) {
 }
 
 /**
- * Apply the actor type's body-measurement rule to the parsed export.
+ * Apply the actor type's measurement rule to the parsed export.
  *
  * @param {object} ctx Pipeline state carrying the parsed root and the retyped actor.
  */
@@ -723,9 +723,6 @@ async function applyActiveEffectsSweep(ctx) {
         }
         await actor.updateEmbeddedDocuments("Item", effectUpdates, { render: false });
     }
-
-    uploadProgressBar.advance(`${actor.name}: applySizeEffect`, 0);
-    await actor.applySizeEffect();
 }
 
 async function applyVppSlotDefaults(ctx) {

@@ -4,6 +4,8 @@
  * items; every other function takes plain figures, so a test needs no documents.
  */
 
+import { vehicleBounds } from "./actor-measurements.mjs";
+
 /**
  * Collect the body-affecting levels the actor's items buy.
  *
@@ -110,10 +112,7 @@ export function strengthTooLowForMass({ strengthValue, exponent }) {
 }
 
 /**
- * Answer the height multiplier the body-affecting levels buy.
- *
- * Growth doubles height per 5e level and per 6e category. Shrinking halves it per level in both
- * editions. SIZE doubles height per level; only a vehicle has SIZE, so every other caller passes 0.
+ * The height multiplier the provided body-affecting powers buy.
  *
  * @param {object} bodyAffecting The same inputs as `massExponent`.
  *
@@ -122,15 +121,11 @@ export function strengthTooLowForMass({ strengthValue, exponent }) {
 export function heightMultiplier({ is5e, growthLevels, shrinkingLevels, growthCategory, sizeLevels }) {
     const growthHeightSteps = is5e ? growthLevels : (CONFIG.HERO.GROWTH_6E_CATEGORIES[growthCategory]?.steps ?? 0);
 
-    return Math.pow(2, growthHeightSteps - shrinkingLevels + sizeLevels);
+    return Math.pow(2, growthHeightSteps - shrinkingLevels) * vehicleBounds(sizeLevels).heightMeters;
 }
 
 /**
  * Answer the width in metres, against the 1 metre base.
- *
- * 5e Growth doubles width every 3 levels. 6e Growth doubles it per category. Shrinking halves it per
- * level in both editions, an assumption decided 2026-12-19 because neither book states a rule. SIZE
- * doubles width per level; only a vehicle has SIZE, so every other caller passes 0.
  *
  * @param {object} bodyAffecting The same inputs as `massExponent`.
  *
@@ -141,7 +136,7 @@ export function widthMetres({ is5e, growthLevels, shrinkingLevels, growthCategor
         ? Math.floor(growthLevels / 3)
         : (CONFIG.HERO.GROWTH_6E_CATEGORIES[growthCategory]?.steps ?? 0);
 
-    return Math.pow(2, growthWidthSteps - shrinkingLevels + sizeLevels);
+    return Math.pow(2, growthWidthSteps - shrinkingLevels) * vehicleBounds(sizeLevels).widthMeters;
 }
 
 /**

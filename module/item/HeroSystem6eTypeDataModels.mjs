@@ -5,7 +5,7 @@ import {
     DEFAULT_CHARACTER_MASS_KG,
     NO_WEIGHT_TYPES,
     baseHeightMeters,
-} from "../utility/body-measurements.mjs";
+} from "../utility/actor-measurements.mjs";
 import { HeroObjectCacheMixin } from "../utility/cache.mjs";
 import {
     combatSkillLevelsForAttack,

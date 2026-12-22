@@ -1,3 +1,4 @@
+import { HeroSystem6eActor } from "../actor/actor.mjs";
 import { _startIfIsAContinuingCharge, HeroSystem6eItem } from "../item/item.mjs";
 import { activeEffectChanges } from "../utility/active-effects.mjs";
 import { convertCmToInches, convertKgToLbs } from "../utility/units.mjs";
@@ -983,7 +984,7 @@ export function registerItemActiveEffectSyncTests(quench) {
                 });
 
                 describe("Body Measurements Follow Size", function () {
-                    it("raising a vehicle's size doubles its derived mass and height", async function () {
+                    it("raising a vehicle to size 3 doubles its mass three times and its height once", async function () {
                         const actor = await createQuenchActor({
                             quench: this,
                             actorType: "vehicle",
@@ -996,7 +997,9 @@ export function registerItemActiveEffectSyncTests(quench) {
                         const derived = actor.system.encumbrance;
 
                         assert.strictEqual(derived.bodyMassKg, 800);
-                        assert.strictEqual(derived.heightMetres, 8);
+
+                        // The Vehicle Size chart's size 3 row: 2 m.
+                        assert.strictEqual(derived.heightMetres, 2);
 
                         // The stored WEIGHT stays the size-0 base. SIZE doubles it at prepare.
                         assert.closeTo(actor.system.CHARACTER.CHARACTER_INFO.WEIGHT, convertKgToLbs(100), 1e-6);
@@ -1014,9 +1017,39 @@ export function registerItemActiveEffectSyncTests(quench) {
 
                         await actor.update({ "system.characteristics.basesize.value": 6 });
 
-                        // The Base Size table's size 6 row: 16 m.
+                        // The rule at size 6: 4 m doubled twice, 16 m. The chart's size 6 row agrees.
                         assert.strictEqual(actor.system.encumbrance.heightMetres, 16);
                         assert.isNull(actor.system.CHARACTER.CHARACTER_INFO.WEIGHT);
+
+                        await deleteQuenchActor({ quench: this, actor });
+                    });
+
+                    it("a size 1 base answers 5 m where the book prints 6 m", async function () {
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            actorType: "base2",
+                            is5e: false,
+                            name: "body rule base size one",
+                        });
+
+                        await actor.update({ "system.characteristics.basesize.value": 1 });
+
+                        assert.strictEqual(actor.system.encumbrance.heightMetres, 5);
+
+                        await deleteQuenchActor({ quench: this, actor });
+                    });
+
+                    it("a size 21 base keeps doubling past the printed chart", async function () {
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            actorType: "base2",
+                            is5e: false,
+                            name: "body rule base size twenty one",
+                        });
+
+                        await actor.update({ "system.characteristics.basesize.value": 21 });
+
+                        assert.strictEqual(actor.system.encumbrance.heightMetres, 500);
 
                         await deleteQuenchActor({ quench: this, actor });
                     });
@@ -1040,7 +1073,7 @@ export function registerItemActiveEffectSyncTests(quench) {
                         await deleteQuenchActor({ quench: this, actor });
                     });
 
-                    it("a size 3 vehicle measures 8 m on every side and 512 cubic metres", async function () {
+                    it("a size 3 vehicle measures 4 m long, 2 m wide, and 16 cubic metres", async function () {
                         const actor = await createQuenchActor({
                             quench: this,
                             actorType: "vehicle",
@@ -1048,12 +1081,178 @@ export function registerItemActiveEffectSyncTests(quench) {
                             name: "body rule dimensions",
                         });
 
-                        const details = actor.sizeDetails(3);
+                        const details = actor.vehicleSizeDetails(3);
 
-                        assert.strictEqual(details.length, 8);
-                        assert.strictEqual(details.width, 8);
-                        assert.strictEqual(details.height, 8);
-                        assert.strictEqual(details.volume, 512);
+                        assert.strictEqual(details.length, 4);
+                        assert.strictEqual(details.width, 2);
+                        assert.strictEqual(details.height, 2);
+                        assert.strictEqual(details.volume, 16);
+
+                        await deleteQuenchActor({ quench: this, actor });
+                    });
+
+                    it("a size 1 note states the book's printed figures", async function () {
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            actorType: "vehicle",
+                            is5e: false,
+                            name: "body rule size one note",
+                        });
+
+                        const details = actor.vehicleSizeDetails(1);
+
+                        assert.strictEqual(
+                            details.description,
+                            "+5 STR, +1 BODY, -1m KB, 200 kg mass, 2.5 m long, 1.25 m wide, 1.25 m tall, 4 m³ volume",
+                        );
+
+                        await deleteQuenchActor({ quench: this, actor });
+                    });
+
+                    it("a size 30 vehicle keeps doubling past the printed chart", async function () {
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            actorType: "vehicle",
+                            is5e: false,
+                            name: "body rule starship",
+                        });
+
+                        const details = actor.vehicleSizeDetails(30);
+
+                        assert.strictEqual(details.length, 2000);
+                        assert.strictEqual(details.width, 1000);
+                        assert.strictEqual(details.volume, 2000000000);
+
+                        await deleteQuenchActor({ quench: this, actor });
+                    });
+
+                    it("the 6e size note states the bounds and the doubled mass", async function () {
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            actorType: "vehicle",
+                            is5e: false,
+                            name: "body rule size note 6e",
+                        });
+
+                        const details = actor.vehicleSizeDetails(3);
+
+                        assert.strictEqual(
+                            details.description,
+                            "+15 STR, +3 BODY, -3m KB, 800 kg mass, +2 OCV to attack, 4 m long, 2 m wide, 2 m tall, 16 m³ volume",
+                        );
+
+                        await deleteQuenchActor({ quench: this, actor });
+                    });
+
+                    it("the 5e size note states the bounds in system units", async function () {
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            actorType: "vehicle",
+                            is5e: true,
+                            name: "body rule size note 5e",
+                        });
+
+                        const details = actor.vehicleSizeDetails(3);
+
+                        assert.strictEqual(
+                            details.description,
+                            `+15 STR, +3 BODY, -3" KB, 800 kg mass, -2 DCV, 2 hex long, 1 hex wide, 2 hex area`,
+                        );
+
+                        await deleteQuenchActor({ quench: this, actor });
+                    });
+
+                    it("the 6e base note states the to-hit figure and nothing else", async function () {
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            actorType: "base2",
+                            is5e: false,
+                            name: "body rule base note 6e",
+                        });
+
+                        const details = actor.baseSizeDetails(actor.getCharacteristic("basesize").value);
+
+                        assert.strictEqual(details.description, "+4 OCV to attack");
+
+                        await deleteQuenchActor({ quench: this, actor });
+                    });
+
+                    it("the 5e base note states the to-hit figure and nothing else", async function () {
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            actorType: "base2",
+                            is5e: true,
+                            name: "body rule base note 5e",
+                        });
+
+                        const details = actor.baseSizeDetails(actor.getCharacteristic("basesize").value);
+
+                        assert.strictEqual(details.description, "-4 DCV");
+
+                        await deleteQuenchActor({ quench: this, actor });
+                    });
+                });
+
+                describe("Base Size ActiveEffect", function () {
+                    const storedBaseSizeEffects = (actor) =>
+                        actor.effects.filter((candidate) => candidate.flags?.[game.system.id]?.basesize === true);
+
+                    it("a fresh 5e base answers -4 DCV and stores nothing", async function () {
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            actorType: "base2",
+                            is5e: true,
+                            name: "base size effect fresh 5e",
+                        });
+
+                        assert.strictEqual(actor.system.characteristics.dcv.max, -4);
+                        assert.deepStrictEqual(storedBaseSizeEffects(actor), []);
+
+                        await deleteQuenchActor({ quench: this, actor });
+                    });
+
+                    it("a 5e base created with BASESIZE 6 answers -8 DCV", async function () {
+                        const actor = await HeroSystem6eActor.create(
+                            {
+                                name: "base size effect created 6_Quench",
+                                type: "base2",
+                                system: { is5e: true, characteristics: { basesize: { value: 6 } } },
+                            },
+                            { skipFreeStuff: true },
+                        );
+
+                        assert.strictEqual(actor.system.characteristics.dcv.max, -8);
+
+                        await deleteQuenchActor({ quench: this, actor });
+                    });
+
+                    it("raising a base's BASESIZE moves the DCV figure", async function () {
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            actorType: "base2",
+                            is5e: true,
+                            name: "base size effect raise 5e",
+                        });
+
+                        await actor.update({ "system.characteristics.basesize.value": 6 });
+                        assert.strictEqual(actor.system.characteristics.dcv.max, -8);
+
+                        await actor.update({ "system.characteristics.basesize.value": 3 });
+                        assert.strictEqual(actor.system.characteristics.dcv.max, -6);
+
+                        await deleteQuenchActor({ quench: this, actor });
+                    });
+
+                    it("a 6e base answers undoubled DCV and stores nothing", async function () {
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            actorType: "base2",
+                            is5e: false,
+                            name: "base size effect 6e",
+                        });
+
+                        assert.strictEqual(actor.system.characteristics.dcv.max, 0);
+                        assert.deepStrictEqual(storedBaseSizeEffects(actor), []);
 
                         await deleteQuenchActor({ quench: this, actor });
                     });

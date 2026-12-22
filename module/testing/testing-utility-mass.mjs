@@ -8,6 +8,8 @@ import {
     strengthTooLowForMass,
     widthMetres,
 } from "../utility/mass.mjs";
+import { convertLbsToKg } from "../utility/units.mjs";
+import { trimFloatNoise } from "../utility/util.mjs";
 
 /**
  * One body-affecting purchase set and the mass exponent it answers.
@@ -463,13 +465,13 @@ export function registerMassTests(quench) {
                     });
                 }
 
-                it("SIZE 2 doubles height twice and width twice", function () {
+                it("SIZE 1 answers height 1.25 and width 1.25 between the doublings", function () {
                     const height = heightMultiplier({
                         is5e: false,
                         growthLevels: 0,
                         shrinkingLevels: 0,
                         growthCategory: "",
-                        sizeLevels: 2,
+                        sizeLevels: 1,
                     });
 
                     const width = widthMetres({
@@ -477,12 +479,84 @@ export function registerMassTests(quench) {
                         growthLevels: 0,
                         shrinkingLevels: 0,
                         growthCategory: "",
-                        sizeLevels: 2,
+                        sizeLevels: 1,
                     });
 
-                    assert.equal(height, 4);
-                    assert.equal(width, 4);
+                    assert.strictEqual(height, 1.25);
+                    assert.strictEqual(width, 1.25);
                 });
+
+                it("SIZE 3 doubles height once and width once", function () {
+                    const height = heightMultiplier({
+                        is5e: false,
+                        growthLevels: 0,
+                        shrinkingLevels: 0,
+                        growthCategory: "",
+                        sizeLevels: 3,
+                    });
+
+                    const width = widthMetres({
+                        is5e: false,
+                        growthLevels: 0,
+                        shrinkingLevels: 0,
+                        growthCategory: "",
+                        sizeLevels: 3,
+                    });
+
+                    assert.equal(height, 2);
+                    assert.equal(width, 2);
+                });
+
+                it("SIZE 18 doubles height six times", function () {
+                    const height = heightMultiplier({
+                        is5e: false,
+                        growthLevels: 0,
+                        shrinkingLevels: 0,
+                        growthCategory: "",
+                        sizeLevels: 18,
+                    });
+
+                    assert.equal(height, 64);
+                });
+            });
+        });
+
+        describe("Stored pounds to kilograms", function () {
+            it("Hero Designer's exported 100 kg pounds convert to 100 kg", function () {
+                // 220.4622476037958 lb is the WEIGHT thirteen .hdc fixtures carry for the 100 kg default.
+                assert.equal(convertLbsToKg(220.4622476037958), 100);
+            });
+
+            it("the second 100 kg export double converts to 100 kg too", function () {
+                // 5eTestSpecialPowerWoman.hdc stores 220.46224760379584, two ulps above the other files.
+                assert.equal(convertLbsToKg(220.46224760379584), 100);
+            });
+
+            it("Hero Designer's exported 150 kg pounds convert to 150 kg", function () {
+                // 330.69337140569377 lb is the WEIGHT 5e150kgMan.hdc carries.
+                assert.equal(convertLbsToKg(330.69337140569377), 150);
+            });
+
+            it("a size-3 doubling of exported 100 kg answers 800 kg exactly", function () {
+                assert.equal(convertLbsToKg(220.4622476037958) * 8, 800);
+            });
+
+            it("a size-3 doubling of exported 150 kg answers 1200 kg exactly", function () {
+                assert.equal(convertLbsToKg(330.69337140569377) * 8, 1200);
+            });
+
+            it("sheet-stored 100 kg pounds convert with the exact factor", function () {
+                // 220.46226218487757 lb is what the sheet stores for a typed 100 kg: 100 / 0.45359237.
+                assert.equal(convertLbsToKg(220.46226218487757), 100);
+            });
+
+            it("sheet-stored 100.01 kg pounds display 100.01 kg", function () {
+                // 220.48430841109607 lb is what the sheet stores for a typed 100.01 kg.
+                assert.equal(trimFloatNoise(convertLbsToKg(220.48430841109607)), 100.01);
+            });
+
+            it("hand-entered 220.46 pounds convert with the exact factor", function () {
+                assert.equal(convertLbsToKg(220.46), 99.9989738902);
             });
         });
     });

@@ -40,7 +40,7 @@ import {
     DEFAULT_CHARACTER_MASS_KG,
     NO_WEIGHT_TYPES,
     baseHeightMeters,
-} from "./utility/body-measurements.mjs";
+} from "./utility/actor-measurements.mjs";
 import { reachSystemUnits } from "./utility/mass.mjs";
 import { roundFavorPlayerAwayFromZero, roundFavorPlayerTowardsZero } from "./utility/round.mjs";
 import {
@@ -52,7 +52,7 @@ import {
     getSystemDisplayUnits,
     hexDistanceToSystemDisplayString,
 } from "./utility/units.mjs";
-import { hdcTextNumberToNumeric, squelch } from "./utility/util.mjs";
+import { hdcTextNumberToNumeric, squelch, trimFloatNoise } from "./utility/util.mjs";
 
 /**
  * Function to use with the filter function. Will exclude compound powers and framework powers.
@@ -1938,8 +1938,7 @@ function labelsWithType(powerList, type) {
             ignoreForActor: staticIgnoreForActorFunction(["ai", "automaton", "computer", "npc", "pc", "vehicle"]),
             baseEffectDicePartsBundle: noDamageBaseEffectDicePartsBundle,
             notes: function (char) {
-                const sizeDetails = char.actor.sizeDetails();
-                return sizeDetails.description;
+                return char.actor.baseSizeDetails(char.actor.getCharacteristic("basesize").value).description;
             },
             xml: `<BASESIZE XMLID="BASESIZE" ID="1744343837662" BASECOST="0.0" LEVELS="0" ALIAS="Size" POSITION="2" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes"></BASESIZE>`,
         },
@@ -1977,8 +1976,7 @@ function labelsWithType(powerList, type) {
             ignoreForActor: staticIgnoreForActorFunction(["ai", "automaton", "base2", "computer", "npc", "pc"]),
             baseEffectDicePartsBundle: noDamageBaseEffectDicePartsBundle,
             notes: function (char) {
-                const sizeDetails = char.actor.sizeDetails();
-                return sizeDetails.description;
+                return char.actor.vehicleSizeDetails(char.actor.getCharacteristic("size").value).description;
             },
             xml: `<SIZE XMLID="SIZE" ID="1744343742720" BASECOST="0.0" LEVELS="0" ALIAS="Size" POSITION="0" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" AFFECTS_PRIMARY="Yes" AFFECTS_TOTAL="Yes"></SIZE>`,
         },
@@ -7008,7 +7006,7 @@ function noteMassClause(baseMassKg, doublings) {
 
     const massKg = baseMassKg * Math.pow(2, doublings);
 
-    return `${Number(massKg.toPrecision(6))} kg mass (${doublingDisplay(doublings)})`;
+    return `${trimFloatNoise(massKg)} kg mass (${doublingDisplay(doublings)})`;
 }
 
 (function addPowersToPowerList() {
@@ -8069,8 +8067,8 @@ function noteMassClause(baseMassKg, doublings) {
                     noteMassClause(baseMass, 3 * details.steps),
                     `-${details.dcv} DCV`,
                     `+${details.perception} to PER Rolls to perceive character`,
-                    `${Number(tallMeters.toPrecision(4))} m tall (${doublingDisplay(details.steps)})`,
-                    `${Number(wideMeters.toPrecision(4))} m wide (${doublingDisplay(details.steps)})`,
+                    `${trimFloatNoise(tallMeters)} m tall (${doublingDisplay(details.steps)})`,
+                    `${trimFloatNoise(wideMeters)} m wide (${doublingDisplay(details.steps)})`,
                 ];
 
                 return `${item.system.ALIAS || item.system.XMLID} (${parts.join(", ")})`;
@@ -8215,8 +8213,8 @@ function noteMassClause(baseMassKg, doublings) {
                     noteMassClause(baseMass, massDoublings),
                     `${dcvDisplay} DCV`,
                     `+${details.perception} to PER Rolls to perceive character`,
-                    `${Number(tallDisplay.toPrecision(4))}" tall (${doublingDisplay(heightDoublings)})`,
-                    `${Number(wideDisplay.toPrecision(4))}" wide (${doublingDisplay(heightDoublings)})`,
+                    `${trimFloatNoise(tallDisplay)}" tall (${doublingDisplay(heightDoublings)})`,
+                    `${trimFloatNoise(wideDisplay)}" wide (${doublingDisplay(heightDoublings)})`,
                 ];
 
                 return `${item.system.ALIAS || item.system.XMLID} (${parts.join(", ")})`;
@@ -8877,7 +8875,7 @@ function noteMassClause(baseMassKg, doublings) {
                 const tallUnits = item.is5e ? '"' : " m";
 
                 const parts = [
-                    `${Number(tallDisplay.toPrecision(4))}${tallUnits} tall (${doublingDisplay(heightDoublings)})`,
+                    `${trimFloatNoise(tallDisplay)}${tallUnits} tall (${doublingDisplay(heightDoublings)})`,
                     noteMassClause(noteBaseMassKg(item), massDoublings),
                     `-${shrinkingLevels * 2} PER Rolls to perceive character`,
                     `+${shrinkingLevels * 2} DCV`,

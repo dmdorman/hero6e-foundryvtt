@@ -12851,8 +12851,8 @@ export function registerUploadTests(quench) {
                             1e-9,
                         );
 
-                        // 1 m at size 0 doubled eight steps: 256 m.
-                        assert.strictEqual(vehicleActor.system.encumbrance.heightMetres, 256);
+                        // The book's printed figure eight size steps above 1 m: 6.4 m.
+                        assert.strictEqual(vehicleActor.system.encumbrance.heightMetres, 6.4);
                     });
 
                     it("a computer export stores neither WEIGHT nor HEIGHT", function () {
@@ -12872,7 +12872,7 @@ export function registerUploadTests(quench) {
                     it("a base export stores no height and derives it from BASESIZE", function () {
                         assert.isNull(baseActor.system.CHARACTER.CHARACTER_INFO.HEIGHT);
 
-                        // The Base Size table's size 2 row: 6.4 m.
+                        // The book's size 2 row: 6.4 m.
                         assert.strictEqual(baseActor.system.encumbrance.heightMetres, 6.4);
                     });
 
