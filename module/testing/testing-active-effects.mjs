@@ -1,4 +1,3 @@
-import { HeroSystem6eActor } from "../actor/actor.mjs";
 import { _startIfIsAContinuingCharge, HeroSystem6eItem } from "../item/item.mjs";
 import { activeEffectChanges } from "../utility/active-effects.mjs";
 import { convertCmToInches, convertKgToLbs } from "../utility/units.mjs";
@@ -1212,14 +1211,13 @@ export function registerItemActiveEffectSyncTests(quench) {
                     });
 
                     it("a 5e base created with BASESIZE 6 answers -8 DCV", async function () {
-                        const actor = await HeroSystem6eActor.create(
-                            {
-                                name: "base size effect created 6_Quench",
-                                type: "base2",
-                                system: { is5e: true, characteristics: { basesize: { value: 6 } } },
-                            },
-                            { skipFreeStuff: true },
-                        );
+                        const actor = await createQuenchActor({
+                            quench: this,
+                            actorType: "base2",
+                            is5e: true,
+                            name: "base size effect created 6",
+                            system: { BASESIZE: { LEVELS: 6 } },
+                        });
 
                         assert.strictEqual(actor.system.characteristics.dcv.max, -8);
 

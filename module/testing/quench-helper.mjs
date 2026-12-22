@@ -66,11 +66,22 @@ function quenchTitlePath(context) {
  * @param {string} [options.img] Actor image.
  * @param {boolean} [options.createFreeStuff] Add the free items a fresh player actor gets. Omit it for
  *                                            a bare fixture actor.
+ * @param {object} [options.system] System field values stored at creation, merged over the type
+ *                                  defaults before any upload. Omit it for a bare fixture actor.
  * @returns {Promise<HeroSystem6eActor>} The created actor, with the export uploaded.
  * @throws {Error} When `is5e` or `actorType` is missing, when no document was created, when the
  *                 upload states another edition, or when the finished actor is another type.
  */
-export async function createQuenchActor({ quench, contents, is5e, actorType: type, name, img, createFreeStuff }) {
+export async function createQuenchActor({
+    quench,
+    contents,
+    is5e,
+    actorType: type,
+    name,
+    img,
+    createFreeStuff,
+    system,
+}) {
     const CHARACTER_NAME = contents?.match(/CHARACTER_NAME=".*?"/)?.[0];
     name ??= CHARACTER_NAME?.match(/CHARACTER_NAME="(.*?)"/)?.[1] || "";
 
@@ -84,15 +95,20 @@ export async function createQuenchActor({ quench, contents, is5e, actorType: typ
         throw new Error("missing actorType");
     }
 
+    const createData = {
+        name: quenchName,
+        type,
+        img,
+    };
+
+    // A present-but-undefined `system` key skips the type's stored defaults: a pc then starts at
+    // DEX 0 instead of 10. Omit the key when the caller passed no seed.
+    if (system) {
+        createData.system = system;
+    }
+
     // Create new actor for this test
-    const actor = await HeroSystem6eActor.create(
-        {
-            name: quenchName,
-            type,
-            img,
-        },
-        { is5e, skipFreeStuff: !createFreeStuff },
-    );
+    const actor = await HeroSystem6eActor.create(createData, { is5e, skipFreeStuff: !createFreeStuff });
 
     if (!actor) {
         throw new Error(`createQuenchActor: Foundry created no actor for actorType "${type}"`);
