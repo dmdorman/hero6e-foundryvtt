@@ -444,14 +444,15 @@ export async function migrateWorld() {
         async (entry) => await updateFullHealthMacros_5_0_5(entry),
     );
 
-    // 5.0.7 derives the carried-weight penalty on every load. A stored encumbrance row charges
-    // nothing, because the allApplicableEffects override skips it, so delete the rows for every type.
+    // 5.0.7 derives the carried-weight, size, and low strength penalties on every walk. A stored row
+    // charges nothing, because the allApplicableEffects override skips it, so delete the rows for
+    // every type in one pass over the actors.
     await migrateToVersion(
         "5.0.7",
         lastMigration,
         getAllActorsInGame(),
-        "stored encumbrance effects",
-        async (actor) => await removeStoredEncumbranceEffects_5_0_7(actor),
+        "stored penalty effects",
+        async (actor) => await removeStoredPenaltyEffects_5_0_7(actor),
     );
 
     // 5.0.7 stores a vehicle's height base in CHARACTER_INFO.HEIGHT. Earlier versions held no figure
@@ -462,16 +463,6 @@ export async function migrateWorld() {
         getAllActorsInGame().filter((actor) => actor.type === "vehicle"),
         "vehicle height base",
         async (actor) => await storeVehicleHeightBase_5_0_7(actor),
-    );
-
-    // 5.0.7 builds the size and BASESIZE effects on every allApplicableEffects() walk. Earlier builds
-    // stored them, so every actor gets its stored rows swept once.
-    await migrateToVersion(
-        "5.0.7",
-        lastMigration,
-        getAllActorsInGame(),
-        "stored size effects",
-        async (actor) => await removeStoredSizeEffects_5_0_7(actor),
     );
 
     // Placeholder for notifying GM of items missing XMLID
@@ -887,7 +878,7 @@ const TYPES_WITHOUT_STR_5_0_4 = Object.freeze(["base2", "computer", "ai"]);
 const STR_PENALTY_FLAGS_5_0_4 = Object.freeze(["encumbrance", "str0"]);
 
 /**
- * Delete the encumbrance and STR 0 ActiveEffects from an actor whose type has no STR.
+ * Delete the encumbrance and STR0 ActiveEffects from an actor whose type has no STR.
  *
  * A type without STR can carries nothing, so 5.0.4 gives it no penalty. Before that is was the same as a STR of 0.
  *
@@ -900,6 +891,32 @@ async function removeStrPenaltiesFromTypesWithoutStr_5_0_4(actor) {
 
     const penaltyIds = actor.effects
         .filter((effect) => STR_PENALTY_FLAGS_5_0_4.some((flag) => effect.flags?.[game.system.id]?.[flag]))
+        .map((effect) => effect.id);
+
+    if (penaltyIds.length !== 0) {
+        return actor.deleteEmbeddedDocuments("ActiveEffect", penaltyIds, { render: false });
+    }
+}
+
+/**
+ * ActiveEffect flags whose effects 5.0.7 derives instead of stores. One deletion pass covers them all.
+ *
+ * The flag keys name the rows the deleted writers persisted, not the current effect names: `str0`
+ * marks the rows the deleted low strength writer wrote.
+ */
+const DERIVED_EFFECT_FLAGS_5_0_7 = Object.freeze(["encumbrance", "size", "basesize", "str0"]);
+
+/**
+ * Delete stored ActiveEffect rows carrying a flag whose effect 5.0.7 derives on every walk.
+ *
+ * The derived effects replaced the stored writes, and the allApplicableEffects override skips stored
+ * rows, so each row is inert until this deletes it.
+ *
+ * @param {HeroSystem6eActor} actor Actor to clean. An unlinked token actor works the same way.
+ */
+async function removeStoredPenaltyEffects_5_0_7(actor) {
+    const penaltyIds = actor.effects
+        .filter((effect) => DERIVED_EFFECT_FLAGS_5_0_7.some((flag) => effect.flags?.[game.system.id]?.[flag]))
         .map((effect) => effect.id);
 
     if (penaltyIds.length !== 0) {
@@ -927,43 +944,6 @@ async function storeVehicleHeightBase_5_0_7(actor) {
         { "system.CHARACTER.CHARACTER_INFO.HEIGHT": VEHICLE_HEIGHT_BASE_INCHES_5_0_7 },
         { render: false },
     );
-}
-
-/**
- * Delete stored ActiveEffect rows carrying the size or basesize flag, from every actor type.
- *
- * The derived effects replaced the stored writes, and the allApplicableEffects override skips stored
- * rows, so each row is inert until this deletes it.
- *
- * @param {HeroSystem6eActor} actor Actor to clean. An unlinked token actor works the same way.
- */
-async function removeStoredSizeEffects_5_0_7(actor) {
-    const sizeIds = actor.effects
-        .filter((effect) => effect.flags?.[game.system.id]?.size || effect.flags?.[game.system.id]?.basesize)
-        .map((effect) => effect.id);
-
-    if (sizeIds.length !== 0) {
-        return actor.deleteEmbeddedDocuments("ActiveEffect", sizeIds, { render: false });
-    }
-}
-
-/**
- * Delete stored ActiveEffect rows carrying the encumbrance flag, from every actor type.
- *
- * The derived penalty replaced the stored write, and the allApplicableEffects override skips stored
- * rows, so each row is inert until this deletes it. STR 0 rows keep their flag and stay: that
- * penalty is still a persisted write.
- *
- * @param {HeroSystem6eActor} actor Actor to clean. An unlinked token actor works the same way.
- */
-async function removeStoredEncumbranceEffects_5_0_7(actor) {
-    const encumbranceIds = actor.effects
-        .filter((effect) => effect.flags?.[game.system.id]?.encumbrance)
-        .map((effect) => effect.id);
-
-    if (encumbranceIds.length !== 0) {
-        return actor.deleteEmbeddedDocuments("ActiveEffect", encumbranceIds, { render: false });
-    }
 }
 
 /**

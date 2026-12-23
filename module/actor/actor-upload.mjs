@@ -108,12 +108,8 @@ export async function uploadActorFromXml(actor, xml, options = {}) {
     } finally {
         actor._uploadSweepActive = false;
 
-        // Deferred from per-item _onUpdate during the sweep — owed even after a failed
-        // upload, or the actor keeps stale encumbrance and token vision
+        // Owed even after a failed upload, or the actor keeps stale token vision.
         try {
-            if (actor.id) {
-                await actor.applyStr0Penalty();
-            }
             for (const token of actor.getActiveTokens()) {
                 token.document._prepareDetectionModes();
                 token.renderFlags.set({ refreshVisibility: true });

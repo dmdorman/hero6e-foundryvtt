@@ -301,19 +301,19 @@ export function getEncumbrancePenaltyEffectNamesFromActor(actor) {
 }
 
 /**
- * List the STR 0 penalty effects an actor holds.
+ * List the low strength penalty effects an actor holds.
  *
  * @param {HeroSystem6eActor} actor Actor to read.
  *
  * @returns {string[]} Effect names, sorted. Empty when the actor holds none.
  */
-export function getStr0PenaltyEffectNamesFromActor(actor) {
+export function getLowStrengthPenaltyEffectNamesFromActor(actor) {
     if (!actor) {
-        throw new Error("getStr0PenaltyEffectNamesFromActor: missing actor");
+        throw new Error("getLowStrengthPenaltyEffectNamesFromActor: missing actor");
     }
 
     return actor
-        .getStr0PenaltyEffects()
+        .getLowStrengthPenaltyEffects()
         .map((effect) => effect.name)
         .sort();
 }
@@ -392,27 +392,30 @@ export function createCharacteristicAssertions(assert) {
     }
 
     /**
-     * Assert the actor holds at least one STR 0 penalty effect.
+     * Assert the actor holds at least one low strength penalty effect.
      *
      * @param {HeroSystem6eActor} actor
      * @param {string} [message] Overrides the generated failure message.
      */
-    function assertHasStr0PenaltyEffect(actor, message) {
-        const names = getStr0PenaltyEffectNamesFromActor(actor);
-        assert.isTrue(names.length > 0, message ?? `${actor.detailedName()}: expected an STR 0 effect, found none`);
+    function assertHasLowStrengthPenaltyEffect(actor, message) {
+        const names = getLowStrengthPenaltyEffectNamesFromActor(actor);
+        assert.isTrue(
+            names.length > 0,
+            message ?? `${actor.detailedName()}: expected a low strength effect, found none`,
+        );
     }
 
     /**
-     * Assert the actor holds no STR 0 penalty effect.
+     * Assert the actor holds no low strength penalty effect.
      *
      * @param {HeroSystem6eActor} actor
      * @param {string} [message] Overrides the generated failure message.
      */
-    function assertDoesNotHaveStr0PenaltyEffect(actor, message) {
-        const names = getStr0PenaltyEffectNamesFromActor(actor);
+    function assertDoesNotHaveLowStrengthPenaltyEffect(actor, message) {
+        const names = getLowStrengthPenaltyEffectNamesFromActor(actor);
         assert.isTrue(
             names.length === 0,
-            message ?? `${actor.detailedName()}: expected no STR 0 effect, found [${names.join(", ")}]`,
+            message ?? `${actor.detailedName()}: expected no low strength effect, found [${names.join(", ")}]`,
         );
     }
 
@@ -532,11 +535,11 @@ export function createCharacteristicAssertions(assert) {
         assertActorTotal,
         assertHasMovementMode,
         assertDoesNotHaveMovementMode,
-        assertHasStr0PenaltyEffect,
-        assertDoesNotHaveStr0PenaltyEffect,
+        assertHasLowStrengthPenaltyEffect,
+        assertDoesNotHaveLowStrengthPenaltyEffect,
         assertDoesNotHaveEncumbrancePenaltyEffect,
         getEncumbrancePenaltyEffectNamesFromActor,
-        getStr0PenaltyEffectNamesFromActor,
+        getLowStrengthPenaltyEffectNamesFromActor,
         assertExactUsableSet,
         updateCharacteristicPropertiesOnActor,
         updateMultipleCharacteristicsOnActor,

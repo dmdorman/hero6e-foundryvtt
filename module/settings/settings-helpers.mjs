@@ -841,7 +841,8 @@ export function unlinkedTokenActors() {
 }
 
 /**
- * Recompute weight-derived data and the carried penalties for the actors given.
+ * Recompute weight-derived data for the actors given. The carried penalties are derived, so the
+ * re-prepare refreshes them with no write.
  *
  * @param {Actor[]} actors Actors to recompute. Pass unlinked token actors in this list.
  * @returns {Promise<void>} Resolves when every actor has been recomputed.
@@ -849,7 +850,5 @@ export function unlinkedTokenActors() {
 export async function recomputeWeightDerivedData(actors) {
     for (const actor of actors) {
         actor.reset();
-
-        await actor.applyStr0Penalty();
     }
 }

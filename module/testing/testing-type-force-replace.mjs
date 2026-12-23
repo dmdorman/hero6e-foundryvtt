@@ -65,7 +65,7 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                 );
 
                 describe("STR penalty follows an actor type change", function () {
-                    // A type with no STR lifts nothing, so 5.0.4 gives it no encumbrance and no STR 0 penalty.
+                    // A type with no STR lifts nothing, so 5.0.4 gives it no encumbrance and no low strength penalty.
                     // `_preUpdate` judges that penalty against the type held before the write, so `_changeType`
                     // drops the penalties the old type earned, then runs one pass for the new type. A pc at
                     // STR 0 carries a penalty to lose, so the fixture starts there.
@@ -89,12 +89,12 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                         await deleteQuenchActor({ quench: this, actor: quenchActor });
                     });
 
-                    it("pc at STR 0 holds the STR 0 penalty", function () {
-                        characteristicAssertions.assertHasStr0PenaltyEffect(quenchActor);
+                    it("pc at STR 0 holds the low strength penalty", function () {
+                        characteristicAssertions.assertHasLowStrengthPenaltyEffect(quenchActor);
                     });
 
                     // Base DCV 3, the figure the computer below answers with no penalty on it. No carrying
-                    // capacity answers 100 percent, so the encumbrance band takes 5 DCV, and the STR 0 halving
+                    // capacity answers 100 percent, so the encumbrance band takes 5 DCV, and the low strength halving
                     // lands on that total: (3 - 5) * 0.5.
                     it("pc at STR 0 answers DCV -1", function () {
                         characteristicAssertions.assertCharacteristicProperty(quenchActor, "DCV", "value", -1);
@@ -109,8 +109,8 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                             characteristicAssertions.assertDoesNotHaveCharacteristic(quenchActor, "STR");
                         });
 
-                        it("drops the STR 0 penalty the pc earned", function () {
-                            characteristicAssertions.assertDoesNotHaveStr0PenaltyEffect(quenchActor);
+                        it("drops the low strength penalty the pc earned", function () {
+                            characteristicAssertions.assertDoesNotHaveLowStrengthPenaltyEffect(quenchActor);
                             characteristicAssertions.assertDoesNotHaveEncumbrancePenaltyEffect(quenchActor);
                         });
 
@@ -128,8 +128,8 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                             characteristicAssertions.assertHasCharacteristic(quenchActor, "STR");
                         });
 
-                        it("builds the STR 0 penalty the new type earns", function () {
-                            characteristicAssertions.assertHasStr0PenaltyEffect(quenchActor);
+                        it("builds the low strength penalty the new type earns", function () {
+                            characteristicAssertions.assertHasLowStrengthPenaltyEffect(quenchActor);
                         });
 
                         it("answers DCV -1", function () {

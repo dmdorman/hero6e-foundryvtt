@@ -83,13 +83,13 @@ export function bodyMassKg({ baseMassKg, exponent }) {
 /**
  * Answer the strength threshold the mass needs.
  *
- * The rule states the STR 0 effects occur 5 STR sooner for every doubling of mass above the 100 kg
+ * The rule states the low strength effects occur 5 STR sooner for every doubling of mass above the 100 kg
  * standard, and 5 STR later for every halving.
  *
  * @param {object} options
  * @param {number} options.exponent The mass exponent.
  *
- * @returns {number} The strength figure at and below which the STR 0 effects occur.
+ * @returns {number} The strength figure at and below which the low strength effects occur.
  */
 export function strengthMassThreshold({ exponent }) {
     return 5 * exponent;
@@ -105,7 +105,7 @@ export function strengthMassThreshold({ exponent }) {
  * @param {number} options.strengthValue The actor's effective strength.
  * @param {number} options.exponent The mass exponent.
  *
- * @returns {boolean} True when the STR 0 effects apply.
+ * @returns {boolean} True when the low strength effects apply.
  */
 export function strengthTooLowForMass({ strengthValue, exponent }) {
     return strengthValue <= strengthMassThreshold({ exponent });

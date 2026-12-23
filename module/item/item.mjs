@@ -2113,12 +2113,6 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
             }
         }
 
-        // DENSITYINCREASE shifts the STR 0 threshold. The encumbrance band needs no call: it is derived during
-        // data preparation, which this write triggers.
-        if (this.system.XMLID === "DENSITYINCREASE") {
-            await this.actor.applyStr0Penalty();
-        }
-
         // If we have control of this token, re-acquire to update movement types
         const myToken = this.actor?.getActiveTokens()?.[0];
         if (canvas.tokens.controlled?.find((t) => t.id == myToken?.id)) {

@@ -126,7 +126,7 @@ const EXPONENT_ROWS = Object.freeze([
 ]);
 
 /**
- * One strength figure, one exponent, and whether the STR 0 effects apply.
+ * One strength figure, one exponent, and whether the low strength effects apply.
  *
  * The two threshold rows pin the inclusive comparison: the penalty lands at the threshold itself, and
  * the row beside each one fails if the comparison turns strict.

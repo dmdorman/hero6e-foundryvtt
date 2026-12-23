@@ -1,5 +1,5 @@
 import { _startIfIsAContinuingCharge, HeroSystem6eItem } from "../item/item.mjs";
-import { activeEffectChanges } from "../utility/active-effects.mjs";
+import { activeEffectChangeType, activeEffectChanges } from "../utility/active-effects.mjs";
 import { convertCmToInches, convertKgToLbs } from "../utility/units.mjs";
 import { expireEffects, getPowerInfo } from "../utility/util.mjs";
 import {
@@ -1536,9 +1536,9 @@ export function registerItemActiveEffectSyncTests(quench) {
                     });
                 });
 
-                describe("STR 0 Penalty Effect", function () {
+                describe("Low Strength Penalty Effect", function () {
                     /**
-                     * Movement keys the STR 0 halving emits in 6e.
+                     * Movement keys the low strength halving emits in 6e.
                      *
                      * The lists are written out per edition, measured against the live tables on
                      * 2026-12-19. Do not derive them from `CONFIG.HERO.movementPowers6e` or `...5e`:
@@ -1558,7 +1558,7 @@ export function registerItemActiveEffectSyncTests(quench) {
                     ]);
 
                     /**
-                     * Movement keys the STR 0 halving emits in 5e. 5e adds gliding.
+                     * Movement keys the low strength halving emits in 5e. 5e adds gliding.
                      */
                     const MOVEMENT_KEYS_5E = Object.freeze([
                         "extradimensionalmovement",
@@ -1573,8 +1573,6 @@ export function registerItemActiveEffectSyncTests(quench) {
                         "tunneling",
                     ]);
 
-                    const DCV_KEY = "system.characteristics.dcv.max";
-
                     /**
                      * The characteristic name a change key targets, so a wrong key shape reads as
                      * wrong names in the diff rather than as an unreadable key list.
@@ -1586,151 +1584,228 @@ export function registerItemActiveEffectSyncTests(quench) {
                         return key.replace("system.characteristics.", "").replace(".max", "");
                     };
 
-                    const str0EffectOf = (actor) => {
-                        const effects = actor.getStr0PenaltyEffects();
+                    describe("Derived low strength effects", function () {
+                        const storedLowStrengthEffects = (actor) =>
+                            actor.effects.filter((candidate) => candidate.flags?.[game.system.id]?.str0 === true);
 
-                        assert.strictEqual(effects.length, 1, `${actor.name}: expected exactly one STR 0 effect.`);
-
-                        return effects[0];
-                    };
-
-                    describe("6e pc at STR 0", function () {
-                        let actor6e = null;
-
-                        before(async function () {
-                            actor6e = await createQuenchActor({
-                                quench: this,
-                                is5e: false,
-                                actorType: "pc",
-                                img: "icons/svg/sword.svg",
-                                name: "STR0 Rows 6e",
+                        const derivedLowStrengthEffects = (actor) =>
+                            Array.from(actor.allApplicableEffects()).filter((candidate) => {
+                                const flags = candidate.flags?.[game.system.id];
+                                return flags?.lowStrengthDcv === true || flags?.lowStrengthMovement === true;
                             });
-                            await updateCharacteristicPropertiesOnActor(actor6e, "STR", { value: 0 });
-                        });
 
-                        after(async function () {
-                            await deleteQuenchActor({ quench: this, actor: actor6e });
-                        });
-
-                        it("holds one STR 0 effect with ten rows: DCV plus the nine movement keys of the 6e table", function () {
-                            const names = str0EffectOf(actor6e).system.changes.map((change) =>
-                                characteristicNameOfKey(change.key),
+                        /**
+                         * The derived effect with this name, or a failure naming the count that answered.
+                         *
+                         * @param {Actor} actor The actor to walk.
+                         * @param {string} name The effect name to find.
+                         *
+                         * @returns {ActiveEffect} The one effect carrying that name.
+                         */
+                        const derivedEffectNamed = (actor, name) => {
+                            const matches = derivedLowStrengthEffects(actor).filter(
+                                (candidate) => candidate.name === name,
                             );
-
-                            assert.deepStrictEqual(
-                                [...names].sort(),
-                                ["dcv", ...MOVEMENT_KEYS_6E].sort(),
-                                "The emitted row set changed against the 6e movement keys plus DCV.",
-                            );
-                        });
-
-                        it("every row is MULTIPLY with value 0.5", function () {
-                            for (const change of str0EffectOf(actor6e).system.changes) {
-                                assert.strictEqual(
-                                    change.type,
-                                    CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
-                                    `Row ${change.key} is not a MULTIPLY.`,
-                                );
-                                assert.strictEqual(change.value, 0.5, `Row ${change.key} does not halve.`);
-                            }
-                        });
-
-                        it("every row targets the max field of a characteristic", function () {
-                            for (const change of str0EffectOf(actor6e).system.changes) {
-                                assert.match(
-                                    change.key,
-                                    /^system\.characteristics\.[a-z]+\.max$/,
-                                    "A row key left the characteristic max shape.",
-                                );
-                            }
-
-                            assert.ok(
-                                str0EffectOf(actor6e).system.changes.some((change) => change.key === DCV_KEY),
-                                "DCV is missing from the row set.",
-                            );
-                        });
-
-                        it("the effect carries no statuses", function () {
-                            assert.strictEqual(
-                                str0EffectOf(actor6e).statuses.size,
-                                0,
-                                "Characterisation: NW-2 may give this effect a status, and this case flips on purpose.",
-                            );
-                        });
-
-                        it("one trigger, then a second trigger, still one effect", async function () {
-                            await updateCharacteristicPropertiesOnActor(actor6e, "STR", { value: 0 });
 
                             assert.strictEqual(
-                                actor6e.getStr0PenaltyEffects().length,
+                                matches.length,
                                 1,
-                                "The second run created a second effect: the already-present guard is gone.",
-                            );
-                        });
-                    });
-
-                    describe("5e pc at STR 0", function () {
-                        let actor5e = null;
-
-                        before(async function () {
-                            actor5e = await createQuenchActor({
-                                quench: this,
-                                is5e: true,
-                                actorType: "pc",
-                                img: "icons/svg/sword.svg",
-                                name: "STR0 Rows 5e",
-                            });
-                            await updateCharacteristicPropertiesOnActor(actor5e, "STR", { value: 0 });
-                        });
-
-                        after(async function () {
-                            await deleteQuenchActor({ quench: this, actor: actor5e });
-                        });
-
-                        it("holds one STR 0 effect with eleven rows: DCV plus the ten movement keys of the 5e table", function () {
-                            const names = str0EffectOf(actor5e).system.changes.map((change) =>
-                                characteristicNameOfKey(change.key),
+                                `${actor.name}: expected exactly one derived effect named ${name}.`,
                             );
 
-                            assert.deepStrictEqual(
-                                [...names].sort(),
-                                ["dcv", ...MOVEMENT_KEYS_5E].sort(),
-                                "The emitted row set changed against the 5e movement keys plus DCV.",
-                            );
-                        });
-                    });
+                            return matches[0];
+                        };
 
-                    describe("6e pc at STR 0 that drops to STR −10", function () {
-                        let actorCold = null;
-
-                        before(async function () {
-                            actorCold = await createQuenchActor({
-                                quench: this,
-                                is5e: false,
-                                actorType: "pc",
-                                img: "icons/svg/sword.svg",
-                                name: "STR0 Rows Cold 6e",
-                            });
-                            await updateCharacteristicPropertiesOnActor(actorCold, "STR", { value: 0 });
-                            await updateCharacteristicPropertiesOnActor(actorCold, "STR", { value: -10 });
-                        });
-
-                        after(async function () {
-                            await deleteQuenchActor({ quench: this, actor: actorCold });
-                        });
-
-                        it("keeps its rows at ×0.5 and holds no second effect", function () {
-                            const changes = str0EffectOf(actorCold).system.changes;
-
-                            for (const change of changes) {
-                                assert.strictEqual(change.value, 0.5, `Row ${change.key} moved off ×0.5 at STR −10.`);
-                            }
-
+                        /**
+                         * Assert one row halves in the final pass.
+                         *
+                         * @param {object} row A change row from a derived low strength effect.
+                         * @returns {void}
+                         */
+                        const assertFinalHalvingRow = (row) => {
                             assert.strictEqual(
-                                changes.length,
-                                1 + MOVEMENT_KEYS_6E.length,
-                                "The row count changed at STR −10.",
+                                activeEffectChangeType(row),
+                                "multiply",
+                                `Row ${row.key} is not a MULTIPLY.`,
                             );
+
+                            assert.strictEqual(row.value, 0.5, `Row ${row.key} does not halve.`);
+                            assert.strictEqual(row.phase, "final", `Row ${row.key} is not deferred to the final pass.`);
+                        };
+
+                        describe("6e pc at STR 0", function () {
+                            let actor6e = null;
+
+                            before(async function () {
+                                actor6e = await createQuenchActor({
+                                    quench: this,
+                                    is5e: false,
+                                    actorType: "pc",
+                                    name: "LowStrength Derived 6e",
+                                });
+                                await updateCharacteristicPropertiesOnActor(actor6e, "STR", { value: 0 });
+
+                                // The writer is gone, so this row stands in for the ones pre-conversion
+                                // worlds hold: the stored shape, initial phase, halving both keys the
+                                // cases read.
+                                await actor6e.createEmbeddedDocuments("ActiveEffect", [
+                                    {
+                                        name: "STR0",
+                                        flags: { [game.system.id]: { str0: true } },
+                                        changes: [
+                                            {
+                                                key: "system.characteristics.dcv.max",
+                                                value: 0.5,
+                                                type: "multiply",
+                                                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
+                                            },
+                                            {
+                                                key: "system.characteristics.running.max",
+                                                value: 0.5,
+                                                type: "multiply",
+                                                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
+                                            },
+                                        ],
+                                    },
+                                ]);
+                            });
+
+                            after(async function () {
+                                await deleteQuenchActor({ quench: this, actor: actor6e });
+                            });
+
+                            it("shows the halving once while a legacy stored row sits on the actor", function () {
+                                // A pc carrying nothing at STR 0 lifts nothing, so the encumbrance band answers
+                                // DCV -2 and running -4. One halving answers -1 and -2; two answer 0 and -1.
+                                assert.strictEqual(
+                                    storedLowStrengthEffects(actor6e).length,
+                                    1,
+                                    "The fixture stored no row.",
+                                );
+
+                                assert.strictEqual(
+                                    actor6e.system.characteristics.dcv.max,
+                                    -1,
+                                    "DCV is not halved exactly once.",
+                                );
+
+                                assert.strictEqual(
+                                    actor6e.system.characteristics.running.max,
+                                    -2,
+                                    "Running is not halved exactly once.",
+                                );
+                            });
+
+                            it("yields the DCV effect with one final-phase halving row", function () {
+                                const rows = activeEffectChanges(derivedEffectNamed(actor6e, "lowStrength DCV"));
+
+                                assert.deepStrictEqual(
+                                    rows.map((row) => characteristicNameOfKey(row.key)),
+                                    ["dcv"],
+                                    "The DCV effect's row set changed.",
+                                );
+
+                                for (const row of rows) {
+                                    assertFinalHalvingRow(row);
+                                }
+                            });
+
+                            it("yields the movement effect with one final-phase halving row per 6e movement key", function () {
+                                const rows = activeEffectChanges(derivedEffectNamed(actor6e, "lowStrength Movement"));
+                                const names = rows.map((row) => characteristicNameOfKey(row.key));
+
+                                assert.deepStrictEqual(
+                                    [...names].sort(),
+                                    [...MOVEMENT_KEYS_6E].sort(),
+                                    "The movement effect's row set changed against the 6e movement keys.",
+                                );
+
+                                for (const row of rows) {
+                                    assertFinalHalvingRow(row);
+                                }
+                            });
+                        });
+
+                        describe("6e pc at STR 0 with nothing stored", function () {
+                            let actorNoDoc = null;
+
+                            before(async function () {
+                                actorNoDoc = await createQuenchActor({
+                                    quench: this,
+                                    is5e: false,
+                                    actorType: "pc",
+                                    name: "LowStrength Derived NoDoc 6e",
+                                });
+                                await updateCharacteristicPropertiesOnActor(actorNoDoc, "STR", { value: 0 });
+                            });
+
+                            after(async function () {
+                                await deleteQuenchActor({ quench: this, actor: actorNoDoc });
+                            });
+
+                            it("keeps the halving with no stored document", function () {
+                                assert.strictEqual(
+                                    storedLowStrengthEffects(actorNoDoc).length,
+                                    0,
+                                    "A stored row came back.",
+                                );
+                                assert.strictEqual(
+                                    actorNoDoc.system.characteristics.dcv.max,
+                                    -1,
+                                    "The halving did not survive deleting the stored row.",
+                                );
+
+                                assert.strictEqual(
+                                    actorNoDoc.system.characteristics.running.max,
+                                    -2,
+                                    "The movement halving did not survive deleting the stored row.",
+                                );
+                            });
+                        });
+
+                        describe("5e pc at STR 0", function () {
+                            let actor5e = null;
+
+                            before(async function () {
+                                actor5e = await createQuenchActor({
+                                    quench: this,
+                                    is5e: true,
+                                    actorType: "pc",
+                                    name: "LowStrength Derived 5e",
+                                });
+                                await updateCharacteristicPropertiesOnActor(actor5e, "STR", { value: 0 });
+                            });
+
+                            after(async function () {
+                                await deleteQuenchActor({ quench: this, actor: actor5e });
+                            });
+
+                            it("halves DCV after the 5e maximum recompute", function () {
+                                // Base DCV 3 halved once answers 2 with the player-favourable rounding, the
+                                // figure the split-pass halving measurement recorded.
+                                assert.strictEqual(
+                                    actor5e.system.characteristics.dcv.max,
+                                    2,
+                                    "DCV is not halved once after the recompute.",
+                                );
+
+                                assert.strictEqual(
+                                    actor5e.system.characteristics.running.max,
+                                    3,
+                                    "Running is not halved once.",
+                                );
+                            });
+
+                            it("yields the movement effect with one row per 5e movement key", function () {
+                                const rows = activeEffectChanges(derivedEffectNamed(actor5e, "lowStrength Movement"));
+                                const names = rows.map((row) => characteristicNameOfKey(row.key));
+
+                                assert.deepStrictEqual(
+                                    [...names].sort(),
+                                    [...MOVEMENT_KEYS_5E].sort(),
+                                    "The movement effect's row set changed against the 5e movement keys.",
+                                );
+                            });
                         });
                     });
                 });

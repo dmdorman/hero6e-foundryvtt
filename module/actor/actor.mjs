@@ -395,6 +395,16 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
      */
     prepareData() {
         super.prepareData();
+
+        if (!this.system?.characteristics) {
+            return;
+        }
+
+        // Value sync runs after both Active Effect passes so a final-phase max change — the lowStrength
+        // halving — is visible to the value that must follow it.
+        for (const keyLower of Object.keys(this.system.characteristics)) {
+            this._syncCharacteristicValueWithMax(keyLower);
+        }
     }
 
     /**
@@ -473,13 +483,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             } finally {
                 restoreFormulaSources();
             }
-        }
-
-        // Effects that alter a characteristic max must move the current value with it on every
-        // edition (this pass replaced the deleted AE-lifecycle value→max sync); it runs after the
-        // 5e recompute above so recomputed maxima are final.
-        for (const keyLower of Object.keys(this.system.characteristics)) {
-            this._syncCharacteristicValueWithMax(keyLower);
         }
     }
 
@@ -1180,18 +1183,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             },
             { recursive: false },
         );
-
-        // A type change may result in the the STR characteristic being added or deleted.
-        // PH: FIXME: Might it just be better to delete all active effects and rebuild them?
-        // Only a persisted row can be deleted. The carried-weight penalty is built during data preparation and
-        // carries no id, so it needs no cleanup: the next preparation rebuilds it for the new actor type.
-        const stalePenaltyEffects = [...this.getEncumbrancePenaltyEffects(), ...this.getStr0PenaltyEffects()];
-        const stalePenaltyIds = stalePenaltyEffects.filter((effect) => effect.id !== null).map((effect) => effect.id);
-
-        if (stalePenaltyIds.length > 0) {
-            await this.deleteEmbeddedDocuments("ActiveEffect", stalePenaltyIds);
-        }
-        await this.applyStr0Penalty();
     }
 
     /* -------------------------------------------- */
@@ -1249,12 +1240,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         // driven recomputation are handled separately in prepareDerivedData().
         if (is5e) {
             this._apply5eCalculatedCharacteristics(changed);
-        }
-
-        // Carrying capacity corrections
-        // (deferred to a single end-of-upload run while the upload sweep is active)
-        if (!this._uploadSweepActive && ("items" in changed || systemData.characteristics?.str)) {
-            await this.applyStr0Penalty(changed);
         }
 
         // Natural Healing tracks BODY damage against REC
@@ -1409,94 +1394,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         }
 
         return true;
-    }
-
-    /**
-     * Handle a batch of embedded documents (e.g. "Items") created under this actor.
-     *
-     * @param {object} parent Document that owns the embedded collection the batch landed on.
-     * @param {string} embeddedName Name of the embedded collection the batch belongs to.
-     * @param {object[]} documents Documents the batch created.
-     * @param {string[]} ids Ids the batch created.
-     * @param {object} options Create options.
-     * @param {string} userId Acting user.
-     *
-     * @returns {Promise<void>} Resolves when the base hook resolves.
-     * @override
-     */
-    async _onCreateDescendantDocuments(parent, embeddedName, documents, ids, options, userId) {
-        await super._onCreateDescendantDocuments(parent, embeddedName, documents, ids, options, userId);
-
-        if (parent !== this || embeddedName !== "items") {
-            return;
-        }
-
-        this._recomputeStr0Penalty();
-    }
-
-    /**
-     * Handle a batch of embedded documents (e.g. "Items") updated under this actor.
-     *
-     * @param {object} parent Document that owns the embedded collection the batch landed on.
-     * @param {string} embeddedName Name of the embedded collection the batch belongs to.
-     * @param {object[]} documents Documents the batch changed.
-     * @param {string[]} changeIds Ids the batch changed.
-     * @param {object} options Update options.
-     * @param {string} userId Acting user.
-     *
-     * @returns {Promise<void>} Resolves when the base hook resolves.
-     * @override
-     */
-    async _onUpdateDescendantDocuments(parent, embeddedName, documents, changeIds, options, userId) {
-        await super._onUpdateDescendantDocuments(parent, embeddedName, documents, changeIds, options, userId);
-
-        if (parent !== this || embeddedName !== "items") {
-            return;
-        }
-
-        this._recomputeStr0Penalty();
-    }
-
-    /**
-     * Handle a batch of embedded documents (e.g. "Items") deleted under this actor.
-     *
-     * Only an item batch on this actor re-applies the STR 0 penalty. The hook also fires for effect batches, and
-     * for items nested inside this actor, and those return here.
-     *
-     * @param {object} parent Document that owns the embedded collection the batch landed on.
-     * @param {string} embeddedName Name of the embedded collection the batch belongs to.
-     * @param {object[]} documents Documents the batch deleted.
-     * @param {string[]} ids Ids the batch deleted.
-     * @param {object} options Delete options.
-     * @param {string} userId Acting user.
-     *
-     * @returns {Promise<void>} Resolves when the base hook resolves.
-     * @override
-     */
-    async _onDeleteDescendantDocuments(parent, embeddedName, documents, ids, options, userId) {
-        await super._onDeleteDescendantDocuments(parent, embeddedName, documents, ids, options, userId);
-
-        if (parent !== this || embeddedName !== "items") {
-            return;
-        }
-
-        this._recomputeStr0Penalty();
-    }
-
-    /**
-     * Re-apply the STR 0 penalty to this actor.
-     *
-     */
-    _recomputeStr0Penalty() {
-        if (this._uploadSweepActive) {
-            return;
-        }
-
-        // Handle the rejection here. Core does not await this hook, so a rejection that escapes would reach the
-        // window as an unhandled rejection, and Mocha would charge it to whichever test was running at that moment.
-        this.applyStr0Penalty().catch((error) => {
-            console.error(`${this.name}: could not re-apply the STR 0 penalty`, error);
-        });
     }
 
     _onUpdate(changed, options, userId) {
@@ -2335,8 +2232,8 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
      * These effects are built here rather than written to the database. Data preparation runs on every client on
      * every update, so each figure follows its characteristic with no write, no ordering, and nothing to sweep.
      *
-     * Persisted effects carrying the encumbrance, size, or basesize flag are skipped. They are the rows
-     * these derivations replace, and applying both would charge the figure twice.
+     * Persisted effects carrying the encumbrance, size, basesize, or low strength flag are skipped. They are the
+     * rows these derivations replace, and applying both would charge the figure twice.
      *
      * @yields {ActiveEffect} One applicable effect at a time.
      */
@@ -2344,7 +2241,8 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         for (const effect of super.allApplicableEffects()) {
             const systemFlags = effect.flags?.[game.system.id];
 
-            if (systemFlags?.encumbrance || systemFlags?.size || systemFlags?.basesize) {
+            // Non persisted/derived active effects are ignored and sorted separately afterwards.
+            if (systemFlags?.encumbrance || systemFlags?.size || systemFlags?.basesize || systemFlags?.str0) {
                 continue;
             }
 
@@ -2367,6 +2265,10 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
         if (baseSizeEffect) {
             yield baseSizeEffect;
+        }
+
+        for (const lowStrengthEffect of this._derivedLowStrengthPenaltyEffects()) {
+            yield lowStrengthEffect;
         }
     }
 
@@ -2483,7 +2385,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
      * Build the carried-weight penalty from this actor's derived data.
      *
      * The changes run in the initial phase, among the other additions. The priority sort charges additions
-     * before multiplications, so the STR 0 halving lands on the encumbered total. The 5e recompute carries
+     * before multiplications, so the low strength halving lands on the encumbered total. The 5e recompute carries
      * initial-phase changes, so the recompute keeps the penalty rather than erasing it.
      *
      * Lift capacity comes from the same `strDetails()` call the strength block makes. Both read the current STR
@@ -2565,137 +2467,98 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     }
 
     /**
-     * Get the STR 0 penalty ActiveEffects this actor holds.
+     * Build the low strength penalty effects: one halving DCV, one halving every movement mode the edition declares.
      *
-     * @returns {ActiveEffect[]} The STR 0 penalty effects. Empty when the actor holds none.
+     * @returns {HeroSystem6eActorActiveEffects[]} The effects that apply. Empty when the penalty does not apply.
      */
-    getStr0PenaltyEffects() {
-        return this.effects.filter((effect) => effect.flags?.[game.system.id]?.str0);
-    }
-
-    /**
-     * Write or clear the STR 0 penalty ActiveEffect.
-     *
-     * Calls serialize per actor. The write reads the penalty row, then creates or deletes it, and two passes that
-     * overlap both read the same row. The second delete then targets a row the first already removed, and the
-     * database answers `ActiveEffect "<id>" does not exist!`. An item batch reaches this method from the item's own
-     * update handler and from the actor's descendant hook at once, so the overlap is normal traffic.
-     *
-     * @param {object} [changed] Pending update delta from `_preUpdate`. Omit it to read the stored STR.
-     *
-     * @returns {Promise<void>} Resolves when this call's write has run, after any earlier write on this actor.
-     */
-    async applyStr0Penalty(changed) {
-        const earlierWrite = this._str0PenaltyWrite ?? Promise.resolve();
-
-        // A failed earlier write must not block this one, so the chain resumes from a settled promise.
-        this._str0PenaltyWrite = earlierWrite.catch(() => {}).then(() => this._writeStr0Penalty(changed));
-
-        return this._str0PenaltyWrite;
-    }
-
-    /**
-     * Write or clear the STR 0 penalty ActiveEffect. Serialize through `applyStr0Penalty` rather than calling
-     * this directly, so two passes cannot act on the same read of the penalty row.
-     *
-     * The effect halves DCV and every movement mode the edition declares. Density Increase shifts
-     * the threshold: every doubling of mass above the 100 kg standard moves the penalty 5 STR
-     * sooner.
-     *
-     * @param {object} [changed] Pending update delta from `_preUpdate`. Omit it to read the stored STR.
-     *
-     * @returns {Promise<void>}
-     */
-    async _writeStr0Penalty(changed) {
-        // Only 1 GM should do this
-        if (!game.users.activeGM?.isSelf) {
-            return;
+    _derivedLowStrengthPenaltyEffects() {
+        // allApplicableEffects runs during document construction, before the characteristic nodes exist.
+        if (!this.system?.characteristics) {
+            return [];
         }
 
-        // A type with no STR has no Strength to fail, so it holds no STR 0 penalty.
+        // A vehicle's innate STR scales with its Size, so it always lifts its own mass. STR carries
+        // only additional mass, so the low strength penalty never applies to a vehicle.
+        if (this.type === "vehicle") {
+            return [];
+        }
+
+        // An actor with no STR has no Strength to fail, so it holds no low strength penalty.
         if (!this.hasCharacteristic("STR")) {
-            return;
+            return [];
         }
 
-        // During _preUpdate this.system still holds the pre-update value; prefer the pending one.
-        const strValue = changed?.system?.characteristics?.str?.value ?? this.getCharacteristic("str").value;
+        // Read fresh on every walk: this block is written between the two passes, so a memoized build
+        // would hold the pre-write answer.
+        if (!this.system.encumbrance.strengthTooLow) {
+            return [];
+        }
 
-        // PH: FIXME: At STR 0, halve all of the character’s movement types that are based on muscle power.
-
-        // At STR 0, halve the character’s DCV. 5e: For every -10 beyond there halve again until it's 0 at
-        // -30 STR or -max STR (whichever is more favourable).
-
-        // PH: FIXME: Rename to STR minimum or something as the value can be larger than 0 as seen below.
-
-        // For every 2x mass a character has above the
-        // standard human mass of 100 kg, the effects of STR
-        // 0 on movement and DCV occur 5 points of STR
-        // sooner.
-
-        // PH: FIXME: 5e (at least) and for every 1/2 mass a character has the effects occurring 5 STR later.
-        const massMultiplier = this.items
-            .filter((item) => item.system.XMLID === "DENSITYINCREASE" && item.isActive)
-            .reduce((accum, currItem) => accum + parseInt(currItem.system.LEVELS), 0);
-        const minStr = massMultiplier * 5;
-
-        const prevStr0ActiveEffect = this.getStr0PenaltyEffects()[0];
-        if (strValue <= minStr && !prevStr0ActiveEffect) {
-            // This halves every movement mode the edition declares. No field on a movement power records
-            // whether muscle power drives it, so the code cannot narrow the rows to the muscle-powered modes.
-            const str0MovementKeys = Object.keys(
-                this.is5e ? CONFIG.HERO.movementPowers5e : CONFIG.HERO.movementPowers6e,
-            );
-
-            const str0MovementChanges = str0MovementKeys.map((movementKey) => ({
-                key: `system.characteristics.${movementKey}.max`,
+        const halvingChange = (key) => {
+            return {
+                key: key,
                 value: 0.5,
+                // The system's ActiveEffect model reads `type`. A `mode` value falls back to `add`, which
+                // silently charges an addition instead of this halving.
                 type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
                 priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
-            }));
-
-            const str0DcvChange = {
-                key: "system.characteristics.dcv.max",
-                value: 0.5,
-                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
-                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
+                // The final pass charges the halving after the 5e maximum recompute, so it lands on the
+                // recomputed total and is charged once.
+                phase: "final",
             };
+        };
 
-            const str0ActiveEffect = {
-                name: "STR0",
-                id: "STR0",
+        // The full edition table. No field marks a muscle-powered mode, so the set cannot be narrowed yet.
+        const movementKeys = Object.keys(this.is5e ? CONFIG.HERO.movementPowers5e : CONFIG.HERO.movementPowers6e);
+
+        const movementChanges = movementKeys.map((movementKey) => {
+            return halvingChange(`system.characteristics.${movementKey}.max`);
+        });
+
+        const dcvEffect = new CONFIG.ActiveEffect.documentClass(
+            {
+                name: "lowStrength DCV",
                 img: `systems/${HEROSYS.module}/icons/encumbered.svg`,
-                changes: [str0DcvChange, ...str0MovementChanges],
                 origin: this.uuid,
                 flags: {
                     [game.system.id]: {
-                        str0: true,
+                        lowStrengthDcv: true,
                     },
                 },
-            };
+                changes: [halvingChange("system.characteristics.dcv.max")],
+            },
+            { parent: this },
+        );
 
-            await this.createEmbeddedDocuments("ActiveEffect", [str0ActiveEffect]);
+        const movementEffect = new CONFIG.ActiveEffect.documentClass(
+            {
+                name: "lowStrength Movement",
+                img: `systems/${HEROSYS.module}/icons/encumbered.svg`,
+                origin: this.uuid,
+                flags: {
+                    [game.system.id]: {
+                        lowStrengthMovement: true,
+                    },
+                },
+                changes: movementChanges,
+            },
+            { parent: this },
+        );
 
-            console.warn(
-                `${this.name}: STR 0 halves every movement mode. This does not confirm that a halved mode is based on Strength.`,
-            );
+        return [dcvEffect, movementEffect];
+    }
 
-            // If we have control of this token, re-acquire to update movement types
-            const myToken = this.getActiveTokens()?.[0] || {};
-            if (canvas.tokens.controlled.find((token) => token.id === myToken.id)) {
-                myToken.release();
-                myToken.control();
-            }
-        } else {
-            if (prevStr0ActiveEffect && strValue > minStr) {
-                await prevStr0ActiveEffect.delete();
-                // If we have control of this token, re-acquire to update movement types
-                const myToken = this.getActiveTokens()?.[0] || {};
-                if (canvas.tokens.controlled.find((token) => token.id === myToken.id)) {
-                    myToken.release();
-                    myToken.control();
-                }
-            }
-        }
+    /**
+     * Get the low strength penalty effects this actor's walk yields.
+     *
+     * @returns {HeroSystem6eActorActiveEffects[]} The DCV and movement penalty effects. Empty when none apply.
+     */
+    getLowStrengthPenaltyEffects() {
+        return Array.from(this.allApplicableEffects()).filter((effect) => {
+            const systemFlags = effect.flags?.[game.system.id];
+
+            return systemFlags?.lowStrengthDcv || systemFlags?.lowStrengthMovement;
+        });
     }
 
     /**
