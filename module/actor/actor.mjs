@@ -2504,6 +2504,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
                     encumbrance: true,
                     dcvPenalty: dcvPenalty,
                     dexRollPenalty: band.dexRollPenalty,
+                    endCostPerTurn: band.endCostPerTurn,
                 },
             },
             changes: changes,
