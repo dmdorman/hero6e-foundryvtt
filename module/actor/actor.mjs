@@ -2226,6 +2226,33 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     }
 
     /**
+     * Name every applied effect that penalises a roll, one tag per ADD row at the key.
+     *
+     * @param {string} key Change key to search, for example the DEX roll accumulator.
+     *
+     * @returns {{name: string, value: number, title: string}[]} One tag per contributing row.
+     */
+    rollPenaltyTags(key) {
+        const tags = [];
+
+        for (const effect of this.appliedEffects) {
+            for (const change of activeEffectChanges(effect)) {
+                if (change.key !== key || activeEffectChangeType(change) !== "add") {
+                    continue;
+                }
+
+                tags.push({
+                    name: effect.name,
+                    value: change.value,
+                    title: `${effect.name} ${change.value.signedString()}`,
+                });
+            }
+        }
+
+        return tags;
+    }
+
+    /**
      * Build one derived ActiveEffect, merging the overrides the user stored for it into the fresh data.
      *
      * @param {string} derivedId Stable name of the derivation, the key its overrides live under and the
@@ -2990,9 +3017,17 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             `${label.toUpperCase()} (${charRoll}-) characteristic roll`,
         );
 
+        // The getter already moved the target, so each contributing effect arrives as a card tag,
+        // the way skill rolls build theirs, never as a formula term.
+        let penaltyTags = [];
+
+        if (label.toLowerCase() === "dex") {
+            penaltyTags = this.rollPenaltyTags("system.penalties.dexRoll");
+        }
+
         // PH: FIXME: Function doesn't consume resources
         const speaker = ChatMessage.getSpeaker({ actor: this, token });
-        return generateSuccessChatCard(this, speaker, flavor, heroRoller, "");
+        return generateSuccessChatCard(this, speaker, flavor, heroRoller, "", penaltyTags);
     }
 
     async onCharacteristicFullRoll({ label, token }) {

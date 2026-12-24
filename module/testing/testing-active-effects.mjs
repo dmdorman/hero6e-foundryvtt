@@ -564,6 +564,32 @@ export function registerItemActiveEffectSyncTests(quench) {
                         assert.equal(roll, 8, `the DEX roll answered ${roll}`);
                     });
 
+                    it("the roll penalty tags name the encumbrance effect", function () {
+                        const tags = encumberedActor.rollPenaltyTags("system.penalties.dexRoll");
+
+                        assert.equal(tags.length, 1, `the actor answered ${tags.length} penalty tags`);
+                        assert.equal(tags[0].name, "Encumbered 60%", `the tag read ${tags[0].name}`);
+                        assert.equal(tags[0].value, -3, `the tag reported ${tags[0].value}`);
+                    });
+
+                    it("the DEX characteristic card names the encumbrance penalty", async function () {
+                        const messagesBefore = game.messages.size;
+
+                        await encumberedActor.onCharacteristicSuccessRoll({ label: "DEX" });
+
+                        const card = game.messages.contents[game.messages.size - 1];
+                        const content = card?.content ?? "";
+
+                        assert.include(content, "Encumbered 60%", "the card did not name the encumbrance penalty");
+                        assert.include(content, "(8-)", "the card did not carry the penalised target");
+
+                        if (card) {
+                            await card.delete();
+                        }
+
+                        assert.equal(game.messages.size, messagesBefore, "the test left its chat message behind");
+                    });
+
                     it("the derived block writes the movement penalty in the actor's own units", function () {
                         // A 5e system unit holds 2 metres, so the rule's −4 m answers −2 here.
                         const penalty = encumberedActor.system.encumbrance.movementPenaltyInSystemUnits;
