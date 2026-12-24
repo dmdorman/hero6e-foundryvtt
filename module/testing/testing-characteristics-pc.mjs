@@ -1228,7 +1228,10 @@ export function registerCharacteristicsPcTests(quench) {
                                 pct: 15,
                                 dcvPenalty: -1,
                                 name: "Encumbered 15%",
-                                penalties: ["system.characteristics.dcv.max=-1"],
+                                penalties: [
+                                    "system.characteristics.dcv.max=-1",
+                                    "system.penalties.dexRoll=-1",
+                                ],
                             },
                             {
                                 weightLbs: 265,
@@ -1244,6 +1247,7 @@ export function registerCharacteristicsPcTests(quench) {
                                     "system.characteristics.swinging.max=-16",
                                     "system.characteristics.teleportation.max=-16",
                                     "system.characteristics.tunneling.max=-16",
+                                    "system.penalties.dexRoll=-5",
                                 ],
                             },
                         ]);
@@ -1356,7 +1360,8 @@ export function registerCharacteristicsPcTests(quench) {
                                 assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, penaltyCase.dcvPenalty);
                                 assert.deepEqual(appliedPenalties(effect), penaltyCase.penalties);
 
-                                // Encumbrance reduces DCV. It has no claim on DEX (but we had a bug that added it).
+                                // The DEX roll penalty rides system.penalties.dexRoll. It has no claim on the DEX
+                                // characteristic (but we had a bug that added one).
                                 assert.isUndefined(penaltyValue(effect, "system.characteristics.dex.max"));
                             });
                         }
@@ -1506,7 +1511,10 @@ export function registerCharacteristicsPcTests(quench) {
                                 pct: 15,
                                 dcvPenalty: -1,
                                 name: "Encumbered 15%",
-                                penalties: ["system.characteristics.dcv.max=-1"],
+                                penalties: [
+                                    "system.characteristics.dcv.max=-1",
+                                    "system.penalties.dexRoll=-1",
+                                ],
                             },
                             {
                                 weightLbs: 265,
@@ -1522,6 +1530,7 @@ export function registerCharacteristicsPcTests(quench) {
                                     "system.characteristics.swinging.max=-8",
                                     "system.characteristics.teleportation.max=-8",
                                     "system.characteristics.tunneling.max=-8",
+                                    "system.penalties.dexRoll=-5",
                                 ],
                             },
                         ]);
@@ -1627,7 +1636,8 @@ export function registerCharacteristicsPcTests(quench) {
                                 assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, penaltyCase.dcvPenalty);
                                 assert.deepEqual(appliedPenalties(effect), penaltyCase.penalties);
 
-                                // Encumbrance reduces DCV. It has no claim on DEX (but we had a bug that added it).
+                                // The DEX roll penalty rides system.penalties.dexRoll. It has no claim on the DEX
+                                // characteristic (but we had a bug that added one).
                                 assert.isUndefined(penaltyValue(effect, "system.characteristics.dex.max"));
                             });
                         }

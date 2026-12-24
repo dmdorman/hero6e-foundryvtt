@@ -551,6 +551,19 @@ export function registerItemActiveEffectSyncTests(quench) {
                         assert.equal(penalty, -3, `the block reported a DEX roll penalty of ${penalty}`);
                     });
 
+                    it("the penalties accumulator holds the DEX roll penalty", function () {
+                        const penalty = encumberedActor.system.penalties.dexRoll;
+
+                        assert.equal(penalty, -3, `the accumulator holds ${penalty}`);
+                    });
+
+                    it("the DEX roll answers the base roll minus the accumulated penalty", function () {
+                        // DEX 10 answers a base roll of 11, and the 60 percent band takes 3.
+                        const roll = encumberedActor.getCharacteristic("dex").roll;
+
+                        assert.equal(roll, 8, `the DEX roll answered ${roll}`);
+                    });
+
                     it("the derived block writes the movement penalty in the actor's own units", function () {
                         // A 5e system unit holds 2 metres, so the rule's −4 m answers −2 here.
                         const penalty = encumberedActor.system.encumbrance.movementPenaltyInSystemUnits;

@@ -1961,9 +1961,14 @@ export class HeroActorCharacteristic extends foundry.abstract.DataModel {
                 return null;
             }
 
-            const newRoll = Math.round(9 + this.value * 0.2);
+            let newRoll = Math.round(9 + this.value * 0.2);
             if (!this.actor.is5e && this.value < 0) {
-                return 9;
+                newRoll = 9;
+            }
+
+            // Any penalties to this kind of roll?
+            if (this.KEY === "DEX") {
+                newRoll += this.actor.system.penalties.dexRoll;
             }
 
             return newRoll;
@@ -2368,6 +2373,13 @@ export class HeroActorModel extends HeroObjectCacheMixin(foundry.abstract.TypeDa
                     dexRollPenalty: new NumberField({ initial: 0, integer: true, max: 0 }),
                     movementPenaltyInSystemUnits: new NumberField({ initial: 0, integer: true, max: 0 }),
                     endCostPerTurn: new NumberField({ initial: 0, integer: true, min: 0 }),
+                },
+                { persisted: false },
+            ),
+
+            penalties: new SchemaField(
+                {
+                    dexRoll: new NumberField({ initial: 0, integer: true }),
                 },
                 { persisted: false },
             ),

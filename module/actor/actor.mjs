@@ -2425,9 +2425,10 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     /**
      * Build the carried-weight penalty from this actor's derived data.
      *
-     * The changes run in the initial phase, among the other additions. The priority sort charges additions
+     * The DCV change runs in the initial phase, among the other additions. The priority sort charges additions
      * before multiplications, so the low strength halving lands on the encumbered total. The 5e recompute carries
-     * initial-phase changes, so the recompute keeps the penalty rather than erasing it.
+     * initial-phase changes, so the recompute keeps the penalty rather than erasing it. The DEX roll
+     * change runs in the final phase, after prepareDerivedData clears the penalties block.
      *
      * Lift capacity comes from the same `strDetails()` call the strength block makes. Both read the current STR
      * value before the current-value sync at the end of `prepareDerivedData`, so the band and the published
@@ -2480,6 +2481,14 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
                 priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
             },
         ];
+
+        changes.push({
+            key: "system.penalties.dexRoll",
+            value: band.dexRollPenalty,
+            mode: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+            priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
+            phase: "final",
+        });
 
         // A 5e actor stores movement in inches
         const movementPenalty = convertMetersToSystemUnits(band.movementPenaltyInMeters, this.is5e);
