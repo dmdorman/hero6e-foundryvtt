@@ -2049,14 +2049,19 @@ export function registerCombatTrackerFixValidationTests(quench) {
                         const live = combat.getInitiativePriority(c, 12, { queryAbs: startAbs });
                         expect(c.initiative, `${c.name} persisted initiative matches live scoring`).to.equal(live);
                     }
-                    const leader = [...combat.combatants].sort(
-                        (x, y) =>
-                            combat.getInitiativePriority(y, 12, { queryAbs: startAbs }) -
-                            combat.getInitiativePriority(x, 12, { queryAbs: startAbs }),
-                    )[0];
-                    expect(active.id, "pointer sits on the tie-roll leader").to.equal(leader.id);
+
+                    // The tie rolls can themselves tie, and then both combatants lead and
+                    // either may hold the pointer. The invariant is that the pointer sits on
+                    // a top-priority combatant, not on one particular id.
+                    const topPriority = Math.max(
+                        ...combat.combatants.map((c) => combat.getInitiativePriority(c, 12, { queryAbs: startAbs })),
+                    );
+                    expect(
+                        combat.getInitiativePriority(active, 12, { queryAbs: startAbs }),
+                        "pointer sits on a tie-roll leader",
+                    ).to.equal(topPriority);
                     expect(combat.getFlag(game.system.id, "actingPriority"), "threshold matches the leader").to.equal(
-                        combat.getInitiativePriority(leader, 12, { queryAbs: startAbs }),
+                        topPriority,
                     );
                 });
 
