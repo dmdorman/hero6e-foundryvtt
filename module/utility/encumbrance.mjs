@@ -10,7 +10,8 @@ import { convertMetersToSystemUnits } from "./units.mjs";
  * edition, and its own items, so every function answers in a test built from plain objects.
  *
  * Exceptions belong to the caller that writes the ActiveEffect, because that is where they accumulate: the 5e
- * movement halving, a load above capacity, and the edition gate on Penalty Skill Levels.
+ * movement halving, a load above capacity, the zero equipment weight percentage, and the edition gate on
+ * Penalty Skill Levels.
  */
 
 /**

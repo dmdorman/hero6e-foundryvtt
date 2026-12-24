@@ -2451,6 +2451,12 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             return null;
         }
 
+        // A zero percentage carries nothing, yet zero capacity with no load answers 100 percent. The
+        // percent alone cannot see that no load exists to charge for.
+        if (game.settings.get(game.system.id, "equipmentWeightPercentage") === 0) {
+            return null;
+        }
+
         const { liftKg } = this.strDetails();
         const carriedMassKg = this.carriedHeft.mass;
 
