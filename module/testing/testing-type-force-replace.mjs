@@ -61,7 +61,6 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                             }
                         });
                     },
-                    { displayName: "HERO: Actor Type Tests" },
                 );
 
                 describe("STR penalty follows an actor type change", function () {

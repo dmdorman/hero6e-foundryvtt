@@ -1462,16 +1462,34 @@ export function registerCharacteristicsPcTests(quench) {
                             assert.strictEqual(actor.encumbranceSummaryForDisplay, "Over Encumbered");
                         });
 
-                        it("the summary hides itself when the setting carries nothing", async function () {
-                            const originalPercentage = await getAndSetGameSetting("equipmentWeightPercentage", 0);
+                        describe("With the equipment weight percentage at zero", function () {
+                            let originalPercentage = null;
 
-                            try {
+                            before(async function () {
+                                originalPercentage = await getAndSetGameSetting("equipmentWeightPercentage", 0);
+                            });
+
+                            after(async function () {
+                                await getAndSetGameSetting("equipmentWeightPercentage", originalPercentage);
+                            });
+
+                            it("the summary hides itself when the setting carries nothing", async function () {
                                 await addCarriedWeight(actor, "Anvil", 33);
 
                                 assert.strictEqual(actor.encumbranceSummaryForDisplay, "");
-                            } finally {
-                                await getAndSetGameSetting("equipmentWeightPercentage", originalPercentage);
-                            }
+                            });
+
+                            it("the derivation builds nothing when the setting carries nothing", async function () {
+                                // Zero lift capacity is the load the rule can still see at zero: 0 of 0 answers
+                                // 100 percent, which is the top band.
+                                await actor.update({ "system.characteristics.str.value": -26 });
+                                await addCarriedWeight(actor, "Coin purse", 1);
+
+                                assert.isEmpty(
+                                    actor.getEncumbrancePenaltyEffects(),
+                                    "the derivation charged a band while the setting carries nothing",
+                                );
+                            });
                         });
                     });
 

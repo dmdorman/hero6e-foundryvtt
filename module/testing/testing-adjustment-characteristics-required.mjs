@@ -115,7 +115,7 @@ export function buildRequiredCases() {
  *
  * @param {object} quench The Quench instance.
  */
-export function registerAdjustmentCharacteristicsRequiredTests(quench) {
+export function registerCharacteristicsRequiredAdjustmentPowersTests(quench) {
     quench.registerBatch(
         `${game.system.id}.actor.adjustment.characteristics.required`,
         (context) => {

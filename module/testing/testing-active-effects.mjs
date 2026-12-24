@@ -138,6 +138,18 @@ export function registerItemActiveEffectSyncTests(quench) {
                 // Mocha's 2000ms default is too short when several actors are created at the same time.
                 setQuenchTimeout(this, 20000);
 
+                // A world with the percentage away from 100 scales every carried weight, which would fail
+                // the encumbrance cases below for a reason no case controls.
+                let carriedWeightPercentage = null;
+
+                before(async function () {
+                    carriedWeightPercentage = await getAndSetGameSetting("equipmentWeightPercentage", 100);
+                });
+
+                after(async function () {
+                    await getAndSetGameSetting("equipmentWeightPercentage", carriedWeightPercentage);
+                });
+
                 describe("Item ActiveEffect Sync", function () {
                     let testActor;
 
@@ -454,11 +466,8 @@ export function registerItemActiveEffectSyncTests(quench) {
 
                     let encumberedActor = null;
                     let baseline = null;
-                    let carriedWeightPercentage = null;
 
                     before(async function () {
-                        carriedWeightPercentage = await getAndSetGameSetting("equipmentWeightPercentage", 100);
-
                         encumberedActor = await createQuenchActor({
                             quench: this,
                             is5e: true,
@@ -485,8 +494,6 @@ export function registerItemActiveEffectSyncTests(quench) {
 
                     after(async function () {
                         await deleteQuenchActor({ quench: this, actor: encumberedActor });
-
-                        await getAndSetGameSetting("equipmentWeightPercentage", carriedWeightPercentage);
                     });
 
                     it("STR 10 lifts 100 kg", function () {

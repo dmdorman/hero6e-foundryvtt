@@ -306,7 +306,7 @@ const SIZE_ROWS = Object.freeze([
  *
  * @param {object} quench The Quench instance the hook delivered.
  */
-export function registerMassTests(quench) {
+export function registerBodyMassTests(quench) {
     quench.registerBatch(`${game.system.id}.utils.mass`, (context) => {
         const { describe, it, assert } = context;
 
@@ -559,5 +559,7 @@ export function registerMassTests(quench) {
                 assert.equal(convertLbsToKg(220.46), 99.9989738902);
             });
         });
+    }, {
+        displayName: "HERO: Body Mass",
     });
 }
