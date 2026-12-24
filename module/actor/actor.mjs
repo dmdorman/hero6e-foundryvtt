@@ -2226,6 +2226,53 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     }
 
     /**
+     * Build one derived ActiveEffect, merging the overrides the user stored for it into the fresh data.
+     *
+     * @param {string} derivedId Stable name of the derivation, the key its overrides live under and the
+     *                           stamp the sheet resolves a uuid-less row by.
+     * @param {object} data The freshly built effect data.
+     *
+     * @returns {HeroSystem6eActorActiveEffects} The effect, carrying the user's overrides.
+     */
+    _newDerivedEffect(derivedId, data) {
+        const overrides = this.flags?.[game.system.id]?.derivedOverrides?.[derivedId];
+        const effectData = overrides ? { ...data, ...overrides } : data;
+
+        effectData.flags = foundry.utils.mergeObject(effectData.flags ?? {}, {
+            [game.system.id]: { derivedId: derivedId },
+        });
+
+        return new CONFIG.ActiveEffect.documentClass(effectData, { parent: this });
+    }
+
+    /**
+     * Store the user's changes for one derived effect, merged over any changes already stored.
+     *
+     * @param {string} derivedId Stable name of the derivation.
+     * @param {object|null} fields Effect fields the user set. Null drops every override for that derivation.
+     *
+     * @returns {Promise<void>} Resolves when the actor flag is written.
+     */
+    async setDerivedEffectOverride(derivedId, fields) {
+        const overrides = { ...(this.flags[game.system.id]?.derivedOverrides ?? {}) };
+
+        if (fields === null) {
+            delete overrides[derivedId];
+        } else {
+            overrides[derivedId] = { ...overrides[derivedId], ...fields };
+        }
+
+        // Dropping the last override drops the container, so an actor never keeps an empty husk.
+        if (Object.keys(overrides).length === 0) {
+            await this.unsetFlag(game.system.id, "derivedOverrides");
+
+            return;
+        }
+
+        await this.setFlag(game.system.id, "derivedOverrides", overrides);
+    }
+
+    /**
      * Yield every ActiveEffect that applies to this actor, including the derived carried-weight, size,
      * and BASESIZE effects.
      *
@@ -2322,20 +2369,17 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             },
         ];
 
-        return new CONFIG.ActiveEffect.documentClass(
-            {
-                name: `size${size}`,
-                img: "icons/svg/aura.svg",
-                origin: this.uuid,
-                flags: {
-                    [game.system.id]: {
-                        size: true,
-                    },
+        return this._newDerivedEffect("size", {
+            name: `size${size}`,
+            img: "icons/svg/aura.svg",
+            origin: this.uuid,
+            flags: {
+                [game.system.id]: {
+                    size: true,
                 },
-                changes: changes,
             },
-            { parent: this },
-        );
+            changes: changes,
+        });
     }
 
     /**
@@ -2365,20 +2409,17 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             },
         ];
 
-        return new CONFIG.ActiveEffect.documentClass(
-            {
-                name: `basesize${size}`,
-                img: "icons/svg/aura.svg",
-                origin: this.uuid,
-                flags: {
-                    [game.system.id]: {
-                        basesize: true,
-                    },
+        return this._newDerivedEffect("basesize", {
+            name: `basesize${size}`,
+            img: "icons/svg/aura.svg",
+            origin: this.uuid,
+            flags: {
+                [game.system.id]: {
+                    basesize: true,
                 },
-                changes: changes,
             },
-            { parent: this },
-        );
+            changes: changes,
+        });
     }
 
     /**
@@ -2421,9 +2462,9 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             return null;
         }
 
-        // Past capacity the percentage says nothing useful: it has no bound and every band above 90 percent
-        // costs the same. The effect name states the condition instead.
-        const name = percentCarried > 100 ? "Over Encumbered" : `Encumbered ${percentCarried}%`;
+        // Past capacity the percentage says nothing useful.
+        const name = band.minPercent > 100 ? "Over Encumbered" : `Encumbered ${percentCarried}%`;
+        const statusId = band.statusId;
 
         const changes = [
             {
@@ -2447,23 +2488,20 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             }
         }
 
-        return new CONFIG.ActiveEffect.documentClass(
-            {
-                name: name,
-                img: `systems/${HEROSYS.module}/icons/encumbered.svg`,
-                statuses: ["encumbered"],
-                origin: this.uuid,
-                flags: {
-                    [game.system.id]: {
-                        encumbrance: true,
-                        dcvPenalty: dcvPenalty,
-                        dexRollPenalty: band.dexRollPenalty,
-                    },
+        return this._newDerivedEffect("encumbrance", {
+            name: name,
+            img: `systems/${HEROSYS.module}/icons/encumbered.svg`,
+            statuses: [statusId],
+            origin: this.uuid,
+            flags: {
+                [game.system.id]: {
+                    encumbrance: true,
+                    dcvPenalty: dcvPenalty,
+                    dexRollPenalty: band.dexRollPenalty,
                 },
-                changes: changes,
             },
-            { parent: this },
-        );
+            changes: changes,
+        });
     }
 
     /**
@@ -2515,35 +2553,29 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             return halvingChange(`system.characteristics.${movementKey}.max`);
         });
 
-        const dcvEffect = new CONFIG.ActiveEffect.documentClass(
-            {
-                name: "lowStrength DCV",
-                img: `systems/${HEROSYS.module}/icons/encumbered.svg`,
-                origin: this.uuid,
-                flags: {
-                    [game.system.id]: {
-                        lowStrengthDcv: true,
-                    },
+        const dcvEffect = this._newDerivedEffect("lowStrengthDcv", {
+            name: "lowStrength DCV",
+            img: `systems/${HEROSYS.module}/icons/encumbered.svg`,
+            origin: this.uuid,
+            flags: {
+                [game.system.id]: {
+                    lowStrengthDcv: true,
                 },
-                changes: [halvingChange("system.characteristics.dcv.max")],
             },
-            { parent: this },
-        );
+            changes: [halvingChange("system.characteristics.dcv.max")],
+        });
 
-        const movementEffect = new CONFIG.ActiveEffect.documentClass(
-            {
-                name: "lowStrength Movement",
-                img: `systems/${HEROSYS.module}/icons/encumbered.svg`,
-                origin: this.uuid,
-                flags: {
-                    [game.system.id]: {
-                        lowStrengthMovement: true,
-                    },
+        const movementEffect = this._newDerivedEffect("lowStrengthMovement", {
+            name: "lowStrength Movement",
+            img: `systems/${HEROSYS.module}/icons/encumbered.svg`,
+            origin: this.uuid,
+            flags: {
+                [game.system.id]: {
+                    lowStrengthMovement: true,
                 },
-                changes: movementChanges,
             },
-            { parent: this },
-        );
+            changes: movementChanges,
+        });
 
         return [dcvEffect, movementEffect];
     }
@@ -3818,6 +3850,32 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         const encumbrance = this.system.encumbrance;
 
         return (metricUnits ? encumbrance.carriedMassKg : encumbrance.carriedWeightLbs).toFixed(1);
+    }
+
+    /**
+     * Get the encumbrance summary for the equipment tab: the percent of lift carried.
+     *
+     * @returns {string} The formatted line, or an empty string when the actor has no STR to lift against
+     *                   or the equipment weight percentage setting carries nothing.
+     */
+    get encumbranceSummaryForDisplay() {
+        const encumbrance = this.system.encumbrance;
+
+        if (!encumbrance.actorIsStrengthBased) {
+            return "";
+        }
+
+        // Ensure encumbrance is enabled.
+        if (game.settings.get(game.system.id, "equipmentWeightPercentage") === 0) {
+            return "";
+        }
+
+        // Above capacity the percent says nothing useful: it has no bound,
+        if (encumbrance.percent > 100) {
+            return game.i18n.localize("ActorSheet.OverEncumbered");
+        }
+
+        return game.i18n.format("ActorSheet.Encumbered", { percent: encumbrance.percent });
     }
 
     get netWorth() {

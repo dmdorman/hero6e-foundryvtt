@@ -1,6 +1,8 @@
 import { HeroSystem6eCombatantSingle } from "./combatant-single.mjs";
 import { HeroSystem6eCombatSingle } from "./combat-single.mjs";
 import { HeroSystem6eActorActiveEffects } from "./actor/actor-active-effects.mjs";
+import { ENCUMBERED_STATUS_IDS } from "./utility/encumbrance.mjs";
+import { FrozenSet } from "./utility/freeze-helpers.mjs";
 import { overrideCanAct } from "./settings/settings-helpers.mjs";
 import { activeSingleTrackerCombatFor, isQuenchTestRunning } from "./utility/util.mjs";
 import { HeroAppMixin, HeroDialogV2 } from "./applications/api/hero-app-mixin.mjs";
@@ -11,6 +13,8 @@ const { CombatTracker } = foundry.applications.sidebar.tabs;
 // Segment-math idioms shared with the combatant model (absolute segments are
 // monotonic across Turns; combat begins at Turn 1, Segment 12)
 const { absoluteSegment, segmentOf, roundOf, phaseLabel } = HeroSystem6eCombatantSingle;
+
+const SYSTEM_OWNED_STATUS_IDS = new FrozenSet([...ENCUMBERED_STATUS_IDS, "holding", "aborted"]);
 
 export class HeroSystem6eCombatTrackerSingle extends HeroAppMixin(CombatTracker) {
     /** Combatant id this app instance last auto-scrolled to (sidebar and popout scroll independently). */
@@ -263,9 +267,9 @@ export class HeroSystem6eCombatTrackerSingle extends HeroAppMixin(CombatTracker)
         // - holds/aborts carry bookkeeping the tracker flows own
         if (!effect || effect.statuses.size !== 1 || effect.parent !== actor) return;
         const [status] = effect.statuses;
-        // encumbered is weight-derived: a click-toggle would be recreated by the
-        // next encumbrance recalc (or orphan the penalties)
-        if (["holding", "aborted", "encumbered"].includes(status)) return;
+        if (SYSTEM_OWNED_STATUS_IDS.has(status)) {
+            return;
+        }
         if (!CONFIG.statusEffects?.some((s) => s.id === status)) return;
         await actor.toggleStatusEffect(status);
     }

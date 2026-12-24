@@ -624,6 +624,80 @@ export function registerItemActiveEffectSyncTests(quench) {
                             `the penalty never returned to the unoffset figure: ${dcvWithoutOffset}`,
                         );
                     });
+
+                    describe("Derived effect overrides", function () {
+                        after(async function () {
+                            await encumberedActor.setDerivedEffectOverride("encumbrance", null);
+                        });
+
+                        it("a disabled override drops the penalty and keeps the row", async function () {
+                            await encumberedActor.setDerivedEffectOverride("encumbrance", { disabled: true });
+
+                            const effect = encumberedActor.getEncumbrancePenaltyEffects()[0];
+                            const dcvNow = getCharacteristicMaxFromActor(encumberedActor, "DCV");
+
+                            assert.isTrue(effect.disabled, "the override did not reach the effect");
+                            assert.equal(dcvNow, baseline.dcv, `a suppressed penalty still moved DCV to ${dcvNow}`);
+                        });
+
+                        it("the override survives the next derivation pass", async function () {
+                            await encumberedActor.setDerivedEffectOverride("encumbrance", { disabled: true });
+
+                            await encumberedActor.update({ name: "Encumbered Probe rewritten" });
+
+                            const effect = encumberedActor.getEncumbrancePenaltyEffects()[0];
+                            const dcvNow = getCharacteristicMaxFromActor(encumberedActor, "DCV");
+
+                            assert.isTrue(effect.disabled, "the rebuild dropped the stored suppression");
+                            assert.equal(dcvNow, baseline.dcv, `the rebuilt penalty moved DCV to ${dcvNow}`);
+                        });
+
+                        it("dropping the override restores the penalty", async function () {
+                            await encumberedActor.setDerivedEffectOverride("encumbrance", { disabled: true });
+
+                            await encumberedActor.setDerivedEffectOverride("encumbrance", null);
+
+                            const dcvNow = getCharacteristicMaxFromActor(encumberedActor, "DCV");
+
+                            assert.equal(
+                                dcvNow,
+                                baseline.dcv - 3,
+                                `the penalty did not return after the override dropped: DCV ${dcvNow}`,
+                            );
+                            assert.isUndefined(
+                                encumberedActor.getFlag(game.system.id, "derivedOverrides"),
+                                "dropping the last override left an empty container on the actor",
+                            );
+                        });
+
+                        it("an update on the non-persisted effect stores an override instead of throwing", async function () {
+                            await encumberedActor.setDerivedEffectOverride("encumbrance", null);
+
+                            const effect = encumberedActor.getEncumbrancePenaltyEffects()[0];
+
+                            await effect.update({ disabled: true });
+
+                            const stored = encumberedActor.getFlag(game.system.id, "derivedOverrides.encumbrance");
+
+                            assert.deepEqual(stored, { disabled: true }, `the update stored ${JSON.stringify(stored)}`);
+                            assert.isTrue(
+                                encumberedActor.getEncumbrancePenaltyEffects()[0].disabled,
+                                "the rebuilt effect did not carry the stored suppression",
+                            );
+                        });
+
+                        it("an edit override survives the pass and leaves other fields live", async function () {
+                            await encumberedActor.setDerivedEffectOverride("encumbrance", null);
+                            await encumberedActor.setDerivedEffectOverride("encumbrance", { name: "GM renamed" });
+
+                            await encumberedActor.update({ name: "Encumbered Probe rename check" });
+
+                            const effect = encumberedActor.getEncumbrancePenaltyEffects()[0];
+
+                            assert.strictEqual(effect.name, "GM renamed", "the rebuild overwrote the edited name");
+                            assert.isFalse(effect.disabled, "an unedited field picked up another test's override");
+                        });
+                    });
                 });
 
                 describe("Derived Encumbrance State", function () {

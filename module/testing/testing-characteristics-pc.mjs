@@ -1,4 +1,6 @@
 import { HeroSystem6eItem } from "../item/item.mjs";
+import { getAndSetGameSetting } from "../settings/settings-helpers.mjs";
+import { ENCUMBERED_STATUS_IDS } from "../utility/encumbrance.mjs";
 import { freezeDeep } from "../utility/freeze-helpers.mjs";
 import { formatLiftKg } from "../utility/units.mjs";
 import { createCharacteristicAssertions } from "./characteristic-assertions.mjs";
@@ -1136,6 +1138,18 @@ export function registerCharacteristicsPcTests(quench) {
                     // The three helpers below take an actor or an effect, so both editions share them.
                     // Nothing here branches on edition.
 
+                    // A world with the percentage at zero carries nothing, which would fail every case below
+                    // for a reason the case does not control.
+                    let carriedWeightPercentage = null;
+
+                    before(async function () {
+                        carriedWeightPercentage = await getAndSetGameSetting("equipmentWeightPercentage", 100);
+                    });
+
+                    after(async function () {
+                        await getAndSetGameSetting("equipmentWeightPercentage", carriedWeightPercentage);
+                    });
+
                     /**
                      * Read the penalty one characteristic takes from the effect.
                      *
@@ -1387,6 +1401,77 @@ export function registerCharacteristicsPcTests(quench) {
                             assert.equal(actor.system.encumbrance.percent, 100);
                             assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, -5);
                             assert.equal(penaltyValue(effect, "system.characteristics.running.max"), -16);
+                        });
+
+                        it("carrying 15 percent sets the lightly encumbered status", async function () {
+                            // addCarriedWeight takes pounds: 33 lb is 15.0 kg against the fixture's 100 kg lift.
+                            await addCarriedWeight(actor, "Anvil", 33);
+                            await waitForEncumbranceEffect(actor);
+
+                            assert.isTrue(actor.statuses.has("lightlyEncumbered"));
+
+                            for (const statusId of ENCUMBERED_STATUS_IDS) {
+                                if (statusId !== "lightlyEncumbered") {
+                                    assert.isFalse(actor.statuses.has(statusId));
+                                }
+                            }
+                        });
+
+                        it("carrying half the lift sets the heavily encumbered status", async function () {
+                            // 111 lb is 50.3 kg, just past half the 100 kg lift.
+                            await addCarriedWeight(actor, "Barbell Rack", 111);
+                            await waitForEncumbranceEffect(actor);
+
+                            assert.isTrue(actor.statuses.has("heavilyEncumbered"));
+                        });
+
+                        it("a load past capacity sets overloaded and drops the band status", async function () {
+                            // Pounds again: 33 lb is 15.0 kg, and the second item's 265 lb makes 135.2 kg
+                            // against the 100 kg lift.
+                            await addCarriedWeight(actor, "Crate", 33);
+                            await waitForEncumbranceEffect(actor);
+                            assert.isTrue(actor.statuses.has("lightlyEncumbered"));
+
+                            await addCarriedWeight(actor, "Engine Block", 265);
+
+                            // waitUntil answers false on timeout and throws nothing, so wait for the swap
+                            // to either id and let the assertion name the one the rule must answer.
+                            await waitUntil(
+                                () => actor.statuses.has("overloaded") || actor.statuses.has("nearlyOverloaded"),
+                                5000,
+                            );
+
+                            assert.isTrue(actor.statuses.has("overloaded"));
+                            assert.isFalse(actor.statuses.has("lightlyEncumbered"));
+                        });
+
+                        it("the summary states the percent carried", async function () {
+                            // 33 lb is 15.0 kg against the fixture's 100 kg lift.
+                            await addCarriedWeight(actor, "Anvil", 33);
+                            await waitUntil(() => actor.system.encumbrance.percent === 15, 5000);
+
+                            assert.strictEqual(actor.encumbranceSummaryForDisplay, "15% Encumbered");
+                        });
+
+                        it("the summary says Over Encumbered when a load has no bound", async function () {
+                            // 1 lb against a lift that STR -26 answers as zero.
+                            await actor.update({ "system.characteristics.str.value": -26 });
+                            await addCarriedWeight(actor, "Coin purse", 1);
+                            await waitUntil(() => actor.system.encumbrance.carriedMassKg > 0, 5000);
+
+                            assert.strictEqual(actor.encumbranceSummaryForDisplay, "Over Encumbered");
+                        });
+
+                        it("the summary hides itself when the setting carries nothing", async function () {
+                            const originalPercentage = await getAndSetGameSetting("equipmentWeightPercentage", 0);
+
+                            try {
+                                await addCarriedWeight(actor, "Anvil", 33);
+
+                                assert.strictEqual(actor.encumbranceSummaryForDisplay, "");
+                            } finally {
+                                await getAndSetGameSetting("equipmentWeightPercentage", originalPercentage);
+                            }
                         });
                     });
 

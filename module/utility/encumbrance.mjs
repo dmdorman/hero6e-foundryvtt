@@ -1,3 +1,4 @@
+import { FrozenSet, freezeDeep } from "./freeze-helpers.mjs";
 import { roundFavorPlayerTowardsZero } from "./round.mjs";
 import { convertMetersToSystemUnits } from "./units.mjs";
 
@@ -21,6 +22,7 @@ import { convertMetersToSystemUnits } from "./units.mjs";
  * @property {number} dexRollPenalty Reduction to DEX rolls. Never above 0.
  * @property {number} movementPenaltyInMeters Reduction to strength based movement, in metres.
  * @property {number} endCostPerTurn END the actor spends on each of its turns.
+ * @property {string|null} statusId Status this band sets on the actor. Null for the band that costs nothing.
  */
 
 /**
@@ -35,50 +37,72 @@ import { convertMetersToSystemUnits } from "./units.mjs";
  *
  * @type {EncumbrancePenaltyBand[]}
  */
-const ENCUMBRANCE_PENALTIES = Object.freeze([
-    Object.freeze({
+const ENCUMBRANCE_PENALTIES = freezeDeep([
+    {
         minPercent: 0,
         dcvPenalty: 0,
         dexRollPenalty: 0,
         movementPenaltyInMeters: 0,
         endCostPerTurn: 0,
-    }),
-    Object.freeze({
+        statusId: null,
+    },
+    {
         minPercent: 10,
         dcvPenalty: -1,
         dexRollPenalty: -1,
         movementPenaltyInMeters: 0,
         endCostPerTurn: 0,
-    }),
-    Object.freeze({
+        statusId: "lightlyEncumbered",
+    },
+    {
         minPercent: 25,
         dcvPenalty: -2,
         dexRollPenalty: -2,
         movementPenaltyInMeters: -2,
         endCostPerTurn: 1,
-    }),
-    Object.freeze({
+        statusId: "moderatelyEncumbered",
+    },
+    {
         minPercent: 50,
         dcvPenalty: -3,
         dexRollPenalty: -3,
         movementPenaltyInMeters: -4,
         endCostPerTurn: 2,
-    }),
-    Object.freeze({
+        statusId: "heavilyEncumbered",
+    },
+    {
         minPercent: 75,
         dcvPenalty: -4,
         dexRollPenalty: -4,
         movementPenaltyInMeters: -8,
         endCostPerTurn: 3,
-    }),
-    Object.freeze({
+        statusId: "severelyEncumbered",
+    },
+    {
         minPercent: 90,
         dcvPenalty: -5,
         dexRollPenalty: -5,
         movementPenaltyInMeters: -16,
         endCostPerTurn: 4,
-    }),
+        statusId: "nearlyOverloaded",
+    },
+    // The book's table stops at 100 percent. This row is the project's extrapolation above capacity.
+    {
+        minPercent: 100.00000000000001,
+        dcvPenalty: -5,
+        dexRollPenalty: -5,
+        movementPenaltyInMeters: -16,
+        endCostPerTurn: 4,
+        statusId: "overloaded",
+    },
 ]);
+
+/**
+ * Every status id the carried-weight rule can set. "Is this status an encumbrance status?" by checking membership.
+ */
+export const ENCUMBERED_STATUS_IDS = new FrozenSet(
+    ENCUMBRANCE_PENALTIES.map((band) => band.statusId).filter((statusId) => statusId !== null),
+);
 
 /**
  * Answer the percent of lift capacity an actor carries.
@@ -93,10 +117,9 @@ const ENCUMBRANCE_PENALTIES = Object.freeze([
  * @returns {number} Percent of capacity. Infinity when a load has no capacity to measure against.
  */
 export function encumbrancePercentCarried({ carriedMassKg, liftKg }) {
-    // PH: An interpretation, not a calculation. No load against no capacity is the indeterminate form 0/0, and the
-    //     published rule states no figure for it. The reading: at zero capacity you cannot carry anything more, and
-    //     that is the definition of 100 percent of capacity. A load against zero capacity is not indeterminate, so
-    //     the division below answers Infinity on its own.
+    // NOTE: An interpretation, not a calculation. No load against no capacity is the indeterminate form 0/0, and the
+    //       published rule states no figure for it. The reading: at zero capacity you cannot carry anything more which
+    //       is the definition of 100%.
     if (liftKg === 0 && carriedMassKg === 0) {
         return 100;
     }

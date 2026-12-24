@@ -46,6 +46,37 @@ export class HeroSystem6eActorActiveEffects extends ActiveEffect {
     // }
     //ActiveEffect.schema.fields.changes.element.fields
 
+    /**
+     * The stable name of the derivation that builds this effect. Undefined for persisted effects.
+     *
+     * @returns {string|undefined} The derived id, or undefined when nothing stamped one.
+     */
+    get derivedId() {
+        return this.flags?.[game.system.id]?.derivedId;
+    }
+
+    /**
+     * Route an edit of a non-persisted derived effect to the parent actor's override flag, storing only the
+     * fields the user changed.
+     *
+     * @param {object} data Changed effect fields, from the effect sheet or a toggle.
+     * @param {object} [options] Update options. Derived effects ignore them; nothing is persisted.
+     *
+     * @returns {Promise<ActiveEffect>} This effect.
+     * @override
+     */
+    async update(data, options) {
+        if (!this.id && this.derivedId) {
+            const changed = foundry.utils.diffObject(this.toObject(), data);
+
+            await this.parent.setDerivedEffectOverride(this.derivedId, changed);
+
+            return this;
+        }
+
+        return super.update(data, options);
+    }
+
     // All status effects
     static statusEffectsObj;
 
@@ -516,16 +547,41 @@ export class HeroSystem6eActorActiveEffects extends ActiveEffect {
                 img: `systems/${module}/icons/senses/touchSenseDisabled.svg`,
                 showIcon: 2, // always
             },
-            // Weight-derived condition (#2319): the AE carrying the actual DCV/
-            // movement penalties is managed by the encumbrance recalc; registering
-            // the status surfaces it on the token HUD and tracker rows. The
-            // equipment weight percentage setting at 0 disables the penalties.
-            encumberedEffect: {
-                id: "encumbered",
-                name: "Encumbered",
+
+            lightlyEncumberedEffect: {
+                id: "lightlyEncumbered",
+                name: "Lightly Encumbered",
                 img: `systems/${module}/icons/encumbered.svg`,
-                // Weight-derived: the encumbrance recalc owns it, so keep the HUD
-                // from offering a manual toggle that would orphan or strip penalties
+                hud: false,
+            },
+            moderatelyEncumberedEffect: {
+                id: "moderatelyEncumbered",
+                name: "Moderately Encumbered",
+                img: `systems/${module}/icons/encumbered.svg`,
+                hud: false,
+            },
+            heavilyEncumberedEffect: {
+                id: "heavilyEncumbered",
+                name: "Heavily Encumbered",
+                img: `systems/${module}/icons/encumbered.svg`,
+                hud: false,
+            },
+            severelyEncumberedEffect: {
+                id: "severelyEncumbered",
+                name: "Severely Encumbered",
+                img: `systems/${module}/icons/encumbered.svg`,
+                hud: false,
+            },
+            nearlyOverloadedEffect: {
+                id: "nearlyOverloaded",
+                name: "Nearly Overloaded",
+                img: `systems/${module}/icons/encumbered.svg`,
+                hud: false,
+            },
+            overloadedEffect: {
+                id: "overloaded",
+                name: "Overloaded",
+                img: `systems/${module}/icons/encumbered.svg`,
                 hud: false,
             },
         });
@@ -574,7 +630,12 @@ export class HeroSystem6eActorActiveEffects extends ActiveEffect {
                 "haymaker",
                 "strike",
                 "nonCombatMovement",
-                "encumbered",
+                "lightlyEncumbered",
+                "moderatelyEncumbered",
+                "heavilyEncumbered",
+                "severelyEncumbered",
+                "nearlyOverloaded",
+                "overloaded",
                 "underwater",
                 "standingInWater",
                 "desolidification",
