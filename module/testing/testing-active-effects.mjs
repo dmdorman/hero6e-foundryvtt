@@ -1,4 +1,6 @@
 import { _startIfIsAContinuingCharge, HeroSystem6eItem } from "../item/item.mjs";
+import { isActivatedForThisUse_TestingOnly } from "../item/item-requires-roll.mjs";
+import { HeroRoll } from "../heroRoller/dice.mjs";
 import { activeEffectChangeType, activeEffectChanges } from "../utility/active-effects.mjs";
 import { convertCmToInches, convertKgToLbs } from "../utility/units.mjs";
 import { expireEffects, getPowerInfo } from "../utility/util.mjs";
@@ -464,6 +466,26 @@ export function registerItemActiveEffectSyncTests(quench) {
                         </EQUIPMENT>
                     `;
 
+                    // 5e Basic RSR: TYPE 2 is the characteristic category, CHARACTERISTIC names the target.
+                    const DEX_ACTIVATION_XML = `
+                        <EQUIPMENT>
+                            <POWER XMLID="AID" ID="1709342537944" BASECOST="5.0" LEVELS="1" ALIAS="Dex Activation"
+                                POSITION="3" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255"
+                                SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes"
+                                NAME="Dex Activation Probe" INPUT="BODY" USESTANDARDEFFECT="No"
+                                QUANTITY="1" AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes">
+                                <MODIFIER XMLID="REQUIRESASKILLROLL" ID="1709342537945" BASECOST="-0.5" LEVELS="0"
+                                    ALIAS="Requires A DEX Roll" POSITION="-1" MULTIPLIER="1.0" GRAPHIC="Burst"
+                                    COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" OPTION="BASICRSR"
+                                    OPTIONID="BASICRSR" OPTION_ALIAS="Basic RSR" INCLUDE_NOTES_IN_PRINTOUT="Yes"
+                                    NAME="" COMMENTS="" PRIVATE="No" FORCEALLOW="No" TYPE="2"
+                                    CHARACTERISTIC="DEX">
+                                    <NOTES/>
+                                </MODIFIER>
+                            </POWER>
+                        </EQUIPMENT>
+                    `;
+
                     let encumberedActor = null;
                     let baseline = null;
 
@@ -582,6 +604,40 @@ export function registerItemActiveEffectSyncTests(quench) {
 
                         assert.include(content, "Encumbered 60%", "the card did not name the encumbrance penalty");
                         assert.include(content, "(8-)", "the card did not carry the penalised target");
+
+                        if (card) {
+                            await card.delete();
+                        }
+
+                        assert.equal(game.messages.size, messagesBefore, "the test left its chat message behind");
+                    });
+
+                    it("the DEX activation card names the encumbrance penalty", async function () {
+                        const activationItem = await HeroSystem6eItem.create(
+                            HeroSystem6eItem.itemDataFromXml(DEX_ACTIVATION_XML, encumberedActor),
+                            { parent: encumberedActor },
+                        );
+
+                        const messagesBefore = game.messages.size;
+
+                        await isActivatedForThisUse_TestingOnly(activationItem, HeroRoll, {});
+
+                        const card = game.messages.contents[game.messages.size - 1];
+                        const content = card?.content ?? "";
+
+                        assert.include(
+                            content,
+                            "Encumbered 60%",
+                            "the activation card did not name the encumbrance penalty",
+                        );
+                        assert.include(
+                            content,
+                            "Base dex roll 11",
+                            "the activation card did not carry the un-penalised base target",
+                        );
+                        assert.include(content, "3d6 + 3", "the activation formula did not carry the penalty term");
+
+                        await activationItem.delete();
 
                         if (card) {
                             await card.delete();

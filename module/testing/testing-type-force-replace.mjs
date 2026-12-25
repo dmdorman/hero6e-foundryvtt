@@ -15,53 +15,50 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                 // Mocha's 2000ms default is too short when several actors are created at the same time.
                 setQuenchTimeout(this, 20000);
 
-                describe(
-                    "Actor Type Mutation Matrix",
-                    function () {
-                        let quenchActor = null;
-                        const targetTypes = Actor.TYPES.filter((t) => t !== "base");
+                describe("Actor Type Mutation Matrix", function () {
+                    let quenchActor = null;
+                    const targetTypes = Actor.TYPES.filter((t) => t !== "base");
 
-                        before(async function () {
-                            quenchActor = await createQuenchActor({
-                                quench: this,
-                                is5e: false,
-                                actorType: "pc",
-                                img: "icons/svg/sword.svg",
-                                name: "Attacker",
-                            });
+                    before(async function () {
+                        quenchActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
+                            img: "icons/svg/sword.svg",
+                            name: "Attacker",
                         });
+                    });
 
-                        after(async function () {
-                            await deleteQuenchActor({ quench: this, actor: quenchActor });
-                        });
+                    after(async function () {
+                        await deleteQuenchActor({ quench: this, actor: quenchActor });
+                    });
 
-                        it("Custom system _changeType", async function () {
-                            for (const targetType of targetTypes) {
-                                await quenchActor._changeType(targetType);
-                                assert.equal(quenchActor.type, targetType);
-                            }
-                        });
+                    it("Custom system _changeType", async function () {
+                        for (const targetType of targetTypes) {
+                            await quenchActor._changeType(targetType);
+                            assert.equal(quenchActor.type, targetType);
+                        }
+                    });
 
-                        // Shared DataModels break force-replacement. TODO: refactor DataModel
-                        // Actor type changes reject the ForcedReplacement operator on V14 with
-                        // "The type of a Document may only be changed if the system field is also
-                        // updated with a ForcedReplacement operator." even when one is supplied.
-                        // Known Foundry issue (https://github.com/foundryvtt/foundryvtt/issues/13090;
-                        // see the note in actor.mjs uploadFromXml). Items work; actors are covered by
-                        // the Custom system _changeType test above until the core bug is fixed.
-                        it.skip("Native V14 forceReplace (Skipped: foundryvtt#13090)", async function () {
-                            for (const targetType of targetTypes) {
-                                // 1. Fetch current system data structure
-                                const currentSystemData = quenchActor.system?.toObject() || {};
+                    // Shared DataModels break force-replacement. TODO: refactor DataModel
+                    // Actor type changes reject the ForcedReplacement operator on V14 with
+                    // "The type of a Document may only be changed if the system field is also
+                    // updated with a ForcedReplacement operator." even when one is supplied.
+                    // Known Foundry issue (https://github.com/foundryvtt/foundryvtt/issues/13090;
+                    // see the note in actor.mjs uploadFromXml). Items work; actors are covered by
+                    // the Custom system _changeType test above until the core bug is fixed.
+                    it.skip("Native V14 forceReplace (Skipped: foundryvtt#13090)", async function () {
+                        for (const targetType of targetTypes) {
+                            // 1. Fetch current system data structure
+                            const currentSystemData = quenchActor.system?.toObject() || {};
 
-                                await quenchActor.update(
-                                    forceReplaceFields({ system: currentSystemData }, { type: targetType }),
-                                );
-                                assert.equal(quenchActor.type, targetType);
-                            }
-                        });
-                    },
-                );
+                            await quenchActor.update(
+                                forceReplaceFields({ system: currentSystemData }, { type: targetType }),
+                            );
+                            assert.equal(quenchActor.type, targetType);
+                        }
+                    });
+                });
 
                 describe("STR penalty follows an actor type change", function () {
                     // A type with no STR lifts nothing, so 5.0.4 gives it no encumbrance and no low strength penalty.

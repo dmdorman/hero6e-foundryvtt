@@ -27,6 +27,9 @@ const OFFSET_ROWS = Object.freeze([
  *
  * The two no-STR rows carry the load the percent rule cannot price: an empty load against no capacity answers 100,
  * and 40 kg against no capacity answers Infinity. Both must answer 0 percent and no penalty.
+ *
+ * The 130 percent row states the decided over-capacity answer: the block keeps the true percent, and the DCV and
+ * movement figures are the set value 0.
  */
 const DERIVED_STATE_ROWS = Object.freeze([
     Object.freeze({
@@ -98,6 +101,23 @@ const DERIVED_STATE_ROWS = Object.freeze([
         }),
     }),
     Object.freeze({
+        title: "a 6e actor at 130 percent, above its lift capacity",
+        carriedHeft: Object.freeze({ mass: 130, weight: 286.6 }),
+        liftKg: 100,
+        actorIsStrengthBased: true,
+        is5e: false,
+        block: Object.freeze({
+            actorIsStrengthBased: true,
+            carriedMassKg: 130,
+            carriedWeightLbs: 286.6,
+            percent: 130,
+            dcvPenalty: 0,
+            dexRollPenalty: -5,
+            endCostPerTurn: 4,
+            movementPenaltyInSystemUnits: 0,
+        }),
+    }),
+    Object.freeze({
         title: "an actor with no STR and no carried load",
         carriedHeft: Object.freeze({ mass: 0, weight: 0 }),
         liftKg: 0,
@@ -140,17 +160,106 @@ const DERIVED_STATE_ROWS = Object.freeze([
  * threshold appears on both sides, so a boundary moved by one point fails two rows.
  */
 const PENALTY_ROWS = Object.freeze([
-    Object.freeze({ percent: 0, dcvPenalty: 0, dexRollPenalty: 0, movementPenaltyInMeters: 0, endCostPerTurn: 0 }),
-    Object.freeze({ percent: 9, dcvPenalty: 0, dexRollPenalty: 0, movementPenaltyInMeters: 0, endCostPerTurn: 0 }),
-    Object.freeze({ percent: 10, dcvPenalty: -1, dexRollPenalty: -1, movementPenaltyInMeters: 0, endCostPerTurn: 0 }),
-    Object.freeze({ percent: 24, dcvPenalty: -1, dexRollPenalty: -1, movementPenaltyInMeters: 0, endCostPerTurn: 0 }),
-    Object.freeze({ percent: 25, dcvPenalty: -2, dexRollPenalty: -2, movementPenaltyInMeters: -2, endCostPerTurn: 1 }),
-    Object.freeze({ percent: 49, dcvPenalty: -2, dexRollPenalty: -2, movementPenaltyInMeters: -2, endCostPerTurn: 1 }),
-    Object.freeze({ percent: 50, dcvPenalty: -3, dexRollPenalty: -3, movementPenaltyInMeters: -4, endCostPerTurn: 2 }),
-    Object.freeze({ percent: 74, dcvPenalty: -3, dexRollPenalty: -3, movementPenaltyInMeters: -4, endCostPerTurn: 2 }),
-    Object.freeze({ percent: 75, dcvPenalty: -4, dexRollPenalty: -4, movementPenaltyInMeters: -8, endCostPerTurn: 3 }),
-    Object.freeze({ percent: 89, dcvPenalty: -4, dexRollPenalty: -4, movementPenaltyInMeters: -8, endCostPerTurn: 3 }),
-    Object.freeze({ percent: 90, dcvPenalty: -5, dexRollPenalty: -5, movementPenaltyInMeters: -16, endCostPerTurn: 4 }),
+    Object.freeze({
+        percent: 0,
+        dcv: Object.freeze({ type: "add", value: 0 }),
+        dexRoll: Object.freeze({ type: "add", value: 0 }),
+        movement: Object.freeze({ type: "add", value: 0 }),
+        endCostPerTurn: 0,
+    }),
+    Object.freeze({
+        percent: 9,
+        dcv: Object.freeze({ type: "add", value: 0 }),
+        dexRoll: Object.freeze({ type: "add", value: 0 }),
+        movement: Object.freeze({ type: "add", value: 0 }),
+        endCostPerTurn: 0,
+    }),
+    Object.freeze({
+        percent: 10,
+        dcv: Object.freeze({ type: "add", value: -1 }),
+        dexRoll: Object.freeze({ type: "add", value: -1 }),
+        movement: Object.freeze({ type: "add", value: 0 }),
+        endCostPerTurn: 0,
+    }),
+    Object.freeze({
+        percent: 24,
+        dcv: Object.freeze({ type: "add", value: -1 }),
+        dexRoll: Object.freeze({ type: "add", value: -1 }),
+        movement: Object.freeze({ type: "add", value: 0 }),
+        endCostPerTurn: 0,
+    }),
+    Object.freeze({
+        percent: 25,
+        dcv: Object.freeze({ type: "add", value: -2 }),
+        dexRoll: Object.freeze({ type: "add", value: -2 }),
+        movement: Object.freeze({ type: "add", value: -2 }),
+        endCostPerTurn: 1,
+    }),
+    Object.freeze({
+        percent: 49,
+        dcv: Object.freeze({ type: "add", value: -2 }),
+        dexRoll: Object.freeze({ type: "add", value: -2 }),
+        movement: Object.freeze({ type: "add", value: -2 }),
+        endCostPerTurn: 1,
+    }),
+    Object.freeze({
+        percent: 50,
+        dcv: Object.freeze({ type: "add", value: -3 }),
+        dexRoll: Object.freeze({ type: "add", value: -3 }),
+        movement: Object.freeze({ type: "add", value: -4 }),
+        endCostPerTurn: 2,
+    }),
+    Object.freeze({
+        percent: 74,
+        dcv: Object.freeze({ type: "add", value: -3 }),
+        dexRoll: Object.freeze({ type: "add", value: -3 }),
+        movement: Object.freeze({ type: "add", value: -4 }),
+        endCostPerTurn: 2,
+    }),
+    Object.freeze({
+        percent: 75,
+        dcv: Object.freeze({ type: "add", value: -4 }),
+        dexRoll: Object.freeze({ type: "add", value: -4 }),
+        movement: Object.freeze({ type: "add", value: -8 }),
+        endCostPerTurn: 3,
+    }),
+    Object.freeze({
+        percent: 89,
+        dcv: Object.freeze({ type: "add", value: -4 }),
+        dexRoll: Object.freeze({ type: "add", value: -4 }),
+        movement: Object.freeze({ type: "add", value: -8 }),
+        endCostPerTurn: 3,
+    }),
+    Object.freeze({
+        percent: 90,
+        dcv: Object.freeze({ type: "add", value: -5 }),
+        dexRoll: Object.freeze({ type: "add", value: -5 }),
+        movement: Object.freeze({ type: "add", value: -16 }),
+        endCostPerTurn: 4,
+    }),
+    Object.freeze({
+        percent: 100,
+        dcv: Object.freeze({ type: "add", value: -5 }),
+        dexRoll: Object.freeze({ type: "add", value: -5 }),
+        movement: Object.freeze({ type: "add", value: -16 }),
+        endCostPerTurn: 4,
+    }),
+    // Above capacity DCV and movement are set to 0, so the band overrides them. The DEX roll figure and the
+    // END cost carry over from the 90 band.
+    Object.freeze({
+        percent: 100.1,
+        dcv: Object.freeze({ type: "override", value: 0 }),
+        dexRoll: Object.freeze({ type: "add", value: -5 }),
+        movement: Object.freeze({ type: "override", value: 0 }),
+        endCostPerTurn: 4,
+    }),
+    Object.freeze({
+        percent: Infinity,
+        dcv: Object.freeze({ type: "override", value: 0 }),
+        dexRoll: Object.freeze({ type: "add", value: -5 }),
+        movement: Object.freeze({ type: "override", value: 0 }),
+        endCostPerTurn: 4,
+    }),
 ]);
 
 /**
@@ -257,25 +366,25 @@ export function registerEncumbrancePenaltyTests(quench) {
 
                 describe("Percent carried to a penalty band", function () {
                     for (const row of PENALTY_ROWS) {
-                        it(`${row.percent}% carried answers DCV ${row.dcvPenalty}, DEX roll ${row.dexRollPenalty}, movement ${row.movementPenaltyInMeters} m, END ${row.endCostPerTurn} per turn`, function () {
+                        it(`${row.percent}% carried answers DCV ${row.dcv.type} ${row.dcv.value}, DEX roll ${row.dexRoll.value}, movement ${row.movement.type} ${row.movement.value} m, END ${row.endCostPerTurn} per turn`, function () {
                             const band = encumbrancePenaltyBandForPercent(row.percent);
 
-                            assert.equal(
-                                band.dcvPenalty,
-                                row.dcvPenalty,
-                                `${row.percent}% answered a DCV penalty of ${band.dcvPenalty}`,
+                            assert.deepEqual(
+                                band.dcv,
+                                row.dcv,
+                                `${row.percent}% answered DCV ${JSON.stringify(band.dcv)}`,
                             );
 
-                            assert.equal(
-                                band.dexRollPenalty,
-                                row.dexRollPenalty,
-                                `${row.percent}% answered a DEX roll penalty of ${band.dexRollPenalty}`,
+                            assert.deepEqual(
+                                band.dexRoll,
+                                row.dexRoll,
+                                `${row.percent}% answered a DEX roll ${JSON.stringify(band.dexRoll)}`,
                             );
 
-                            assert.equal(
-                                band.movementPenaltyInMeters,
-                                row.movementPenaltyInMeters,
-                                `${row.percent}% answered a movement penalty of ${band.movementPenaltyInMeters} m`,
+                            assert.deepEqual(
+                                band.movement,
+                                row.movement,
+                                `${row.percent}% answered movement ${JSON.stringify(band.movement)}`,
                             );
 
                             assert.equal(

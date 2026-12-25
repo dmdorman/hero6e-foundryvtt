@@ -57,14 +57,12 @@ export function emphasizeSuccessFailureFlavour(succeeded, flavor) {
  * @param {String} flavor
  * @param {HeroRoller | null} roller - Null when the caller has no roll to render.
  * @param {String | null} resourceDescription - Null when no resource was spent.
- * @param {{name: string, value: number, title: string}[]} [extraTags] Tags unrelated to the dice
- *        formula, in the shape skill rolls build. Omit it when the card carries only roller tags.
  */
-export async function generateSuccessChatCard(actor, speaker, flavor, roller, resourceDescription, extraTags) {
+export async function generateSuccessChatCard(actor, speaker, flavor, roller, resourceDescription) {
     const renderedSuccessRoll = roller ? await roller.render() : null;
     const template = `systems/${game.system.id}/templates/chat/success-card.hbs`;
 
-    const cardTags = [...(roller?.tags() ?? []), ...(extraTags ?? [])];
+    const cardTags = roller?.tags() ?? [];
 
     const cardData = {
         actor: actor,

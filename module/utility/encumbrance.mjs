@@ -15,84 +15,88 @@ import { convertMetersToSystemUnits } from "./units.mjs";
  */
 
 /**
+ * One penalised quantity in one band: the operation the derived effect writes, and the figure it writes.
+ *
+ * @typedef {object} EncumbrancePenalty
+ * @property {"add"|"override"} type Operation, in the ActiveEffect change-row vocabulary. "add" reduces the
+ *                          stored figure; "override" sets it.
+ * @property {number} value Figure in the quantity's own unit.
+ */
+
+/**
  * One band of the encumbrance rule.
  *
  * @typedef {object} EncumbrancePenaltyBand
  * @property {number} minPercent Lowest percent of capacity this band answers.
- * @property {number} dcvPenalty Reduction to DCV. Never above 0.
- * @property {number} dexRollPenalty Reduction to DEX rolls. Never above 0.
- * @property {number} movementPenaltyInMeters Reduction to strength based movement, in metres.
+ * @property {EncumbrancePenalty} dcv Effect on DCV max.
+ * @property {EncumbrancePenalty} dexRoll Effect on the DEX roll accumulator.
+ * @property {EncumbrancePenalty} movement Effect on strength based movement, in metres.
  * @property {number} endCostPerTurn END the actor spends on each of its turns.
  * @property {string|null} statusId Status this band sets on the actor. Null for the band that costs nothing.
  */
 
 /**
- * The bands, in ascending order of percent.
- *
- * The DCV penalty and the DEX roll penalty hold the same figure at every band, because the rule states one
- * reduction that reaches both. They stay separate entries because the two reach different things: DCV is a
- * characteristic a change row edits, and a DEX roll is a roll no change row reaches yet.
- *
- * The rule states its bands up to 100 percent of capacity. A heavier load takes the top band, because the
- * gap above capacity is open work rather than a reason to answer nothing.
+ * The encumbrance penalty bands, in ascending order of percent they trigger at.
  *
  * @type {EncumbrancePenaltyBand[]}
  */
 const ENCUMBRANCE_PENALTIES = freezeDeep([
     {
         minPercent: 0,
-        dcvPenalty: 0,
-        dexRollPenalty: 0,
-        movementPenaltyInMeters: 0,
+        dcv: { type: "add", value: 0 },
+        dexRoll: { type: "add", value: 0 },
+        movement: { type: "add", value: 0 },
         endCostPerTurn: 0,
         statusId: null,
     },
     {
         minPercent: 10,
-        dcvPenalty: -1,
-        dexRollPenalty: -1,
-        movementPenaltyInMeters: 0,
+        dcv: { type: "add", value: -1 },
+        dexRoll: { type: "add", value: -1 },
+        movement: { type: "add", value: 0 },
         endCostPerTurn: 0,
         statusId: "lightlyEncumbered",
     },
     {
         minPercent: 25,
-        dcvPenalty: -2,
-        dexRollPenalty: -2,
-        movementPenaltyInMeters: -2,
+        dcv: { type: "add", value: -2 },
+        dexRoll: { type: "add", value: -2 },
+        movement: { type: "add", value: -2 },
         endCostPerTurn: 1,
         statusId: "moderatelyEncumbered",
     },
     {
         minPercent: 50,
-        dcvPenalty: -3,
-        dexRollPenalty: -3,
-        movementPenaltyInMeters: -4,
+        dcv: { type: "add", value: -3 },
+        dexRoll: { type: "add", value: -3 },
+        movement: { type: "add", value: -4 },
         endCostPerTurn: 2,
         statusId: "heavilyEncumbered",
     },
     {
         minPercent: 75,
-        dcvPenalty: -4,
-        dexRollPenalty: -4,
-        movementPenaltyInMeters: -8,
+        dcv: { type: "add", value: -4 },
+        dexRoll: { type: "add", value: -4 },
+        movement: { type: "add", value: -8 },
         endCostPerTurn: 3,
         statusId: "severelyEncumbered",
     },
     {
         minPercent: 90,
-        dcvPenalty: -5,
-        dexRollPenalty: -5,
-        movementPenaltyInMeters: -16,
+        dcv: { type: "add", value: -5 },
+        dexRoll: { type: "add", value: -5 },
+        movement: { type: "add", value: -16 },
         endCostPerTurn: 4,
         statusId: "nearlyOverloaded",
     },
-    // The book's table stops at 100 percent. This row is the project's extrapolation above capacity.
+    // The book's table stops at 100 percent. This is PH's call: Above it DCV and strength based movement are
+    // set to 0, so this band overrides those two. The DEX roll penalty and the END cost carry over from the
+    // 90 percent band.
     {
         minPercent: 100.00000000000001,
-        dcvPenalty: -5,
-        dexRollPenalty: -5,
-        movementPenaltyInMeters: -16,
+        dcv: { type: "override", value: 0 },
+        dexRoll: { type: "add", value: -5 },
+        movement: { type: "override", value: 0 },
         endCostPerTurn: 4,
         statusId: "overloaded",
     },
@@ -180,22 +184,45 @@ export function encumbranceDerivedState({ carriedHeft, liftKg, actorIsStrengthBa
         carriedMassKg: carriedHeft.mass,
         carriedWeightLbs: carriedHeft.weight,
         percent: percentCarried,
-        dcvPenalty: band.dcvPenalty,
-        dexRollPenalty: band.dexRollPenalty,
+        dcvPenalty: band.dcv.value,
+        dexRollPenalty: band.dexRoll.value,
         endCostPerTurn: band.endCostPerTurn,
         // Zero needs no conversion, and it is the common case. The conversion warns when it cannot
         // settle the edition, so an unloaded actor never reaches it.
         movementPenaltyInSystemUnits:
-            band.movementPenaltyInMeters === 0 ? 0 : convertMetersToSystemUnits(band.movementPenaltyInMeters, is5e),
+            band.movement.value === 0 ? 0 : convertMetersToSystemUnits(band.movement.value, is5e),
+    };
+}
+
+/**
+ * Build one ActiveEffect change row for a band penalty, with the mode and priority its operation needs.
+ *
+ * The change schema reads `type`. A `mode` key is dropped and type defaults to add, so an override written
+ * as mode answers an addition of nothing.
+ *
+ * @param {string} key Change key to write.
+ * @param {EncumbrancePenalty} penalty The band's descriptor for the quantity.
+ * @param {number} value Figure to write. A caller that converts units passes the converted figure here.
+ *
+ * @returns {{key: string, value: number, type: string, priority: number}} One change row.
+ */
+export function encumbranceChangeRow(key, penalty, value) {
+    const operation = penalty.type.toUpperCase();
+
+    return {
+        key,
+        value,
+        type: CONFIG.HERO.ACTIVE_EFFECT_MODES[operation],
+        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY[operation],
     };
 }
 
 /**
  * Answer the penalty band one percent of lift capacity costs.
  *
- * The band holds the rule's own figures, before any offset. Penalty Skill Levels offset the DCV penalty and
- * the DEX roll penalty, and the caller applies that. The movement penalty and the END cost never take an
- * offset, so they come from this call alone.
+ * The band holds the rule's own figures, before any offset. Penalty Skill Levels offset an addition, and the
+ * caller applies that; an override sets a figure no offset can lift. The movement penalty and the END cost
+ * never take an offset, so they come from this call alone.
  *
  * Both editions share the band. The movement figure stays in metres, the unit the rule states it in, and
  * each caller converts it to the units its actor stores.

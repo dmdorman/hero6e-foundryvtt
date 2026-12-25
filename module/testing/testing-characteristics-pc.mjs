@@ -3,7 +3,7 @@ import { getAndSetGameSetting } from "../settings/settings-helpers.mjs";
 import { ENCUMBERED_STATUS_IDS } from "../utility/encumbrance.mjs";
 import { freezeDeep } from "../utility/freeze-helpers.mjs";
 import { formatLiftKg } from "../utility/units.mjs";
-import { createCharacteristicAssertions } from "./characteristic-assertions.mjs";
+import { createCharacteristicAssertions, getCharacteristicMaxFromActor } from "./characteristic-assertions.mjs";
 import { createQuenchActor, deleteQuenchActor, setQuenchTimeout, waitUntil } from "./quench-helper.mjs";
 
 const PC_5E_SUPERHERO_SIMPLE_XML = `
@@ -1228,25 +1228,23 @@ export function registerCharacteristicsPcTests(quench) {
                                 pct: 15,
                                 dcvPenalty: -1,
                                 name: "Encumbered 15%",
-                                penalties: [
-                                    "system.characteristics.dcv.max=-1",
-                                    "system.penalties.dexRoll=-1",
-                                ],
+                                penalties: ["system.characteristics.dcv.max=-1", "system.penalties.dexRoll=-1"],
                             },
                             {
                                 weightLbs: 265,
                                 pct: 120,
-                                dcvPenalty: -5,
+                                dcvPenalty: 0,
+                                overCapacity: true,
                                 name: "Over Encumbered",
                                 penalties: [
-                                    "system.characteristics.dcv.max=-5",
-                                    "system.characteristics.flight.max=-16",
-                                    "system.characteristics.leaping.max=-16",
-                                    "system.characteristics.running.max=-16",
-                                    "system.characteristics.swimming.max=-16",
-                                    "system.characteristics.swinging.max=-16",
-                                    "system.characteristics.teleportation.max=-16",
-                                    "system.characteristics.tunneling.max=-16",
+                                    "system.characteristics.dcv.max=0",
+                                    "system.characteristics.flight.max=0",
+                                    "system.characteristics.leaping.max=0",
+                                    "system.characteristics.running.max=0",
+                                    "system.characteristics.swimming.max=0",
+                                    "system.characteristics.swinging.max=0",
+                                    "system.characteristics.teleportation.max=0",
+                                    "system.characteristics.tunneling.max=0",
                                     "system.penalties.dexRoll=-5",
                                 ],
                             },
@@ -1288,7 +1286,7 @@ export function registerCharacteristicsPcTests(quench) {
 
                             assert.equal(
                                 actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dcvPenalty,
-                                -5,
+                                0,
                             );
 
                             assert.equal(
@@ -1328,7 +1326,7 @@ export function registerCharacteristicsPcTests(quench) {
 
                             assert.equal(
                                 actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dcvPenalty,
-                                -5,
+                                0,
                                 "creating carried gear left no encumbrance effect behind",
                             );
                         });
@@ -1360,6 +1358,19 @@ export function registerCharacteristicsPcTests(quench) {
                                 assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, penaltyCase.dcvPenalty);
                                 assert.deepEqual(appliedPenalties(effect), penaltyCase.penalties);
 
+                                assert.equal(
+                                    actor.system.encumbrance.percent,
+                                    penaltyCase.pct,
+                                    `the block reported ${actor.system.encumbrance.percent} percent of capacity`,
+                                );
+
+                                if (penaltyCase.overCapacity) {
+                                    // The change rows say 0. Only the resulting characteristics prove the mode is
+                                    // OVERRIDE and not an addition of nothing.
+                                    assert.equal(getCharacteristicMaxFromActor(actor, "DCV"), 0);
+                                    assert.equal(getCharacteristicMaxFromActor(actor, "RUNNING"), 0);
+                                }
+
                                 // The DEX roll penalty rides system.penalties.dexRoll. It has no claim on the DEX
                                 // characteristic (but we had a bug that added one).
                                 assert.isUndefined(penaltyValue(effect, "system.characteristics.dex.max"));
@@ -1388,10 +1399,10 @@ export function registerCharacteristicsPcTests(quench) {
                             const effect = actor.getEncumbrancePenaltyEffects()[0];
 
                             // A 6e actor at STR -26 lifts 0 kg, so a carried load has no capacity to measure
-                            // against and answers Infinity percent. The 16 metre penalty lands as -16, because
-                            // a 6e system unit is one metre.
-                            assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, -5);
-                            assert.equal(penaltyValue(effect, "system.characteristics.running.max"), -16);
+                            // against and answers Infinity percent. That is above capacity, so the effect sets
+                            // DCV and running to 0.
+                            assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, 0);
+                            assert.equal(penaltyValue(effect, "system.characteristics.running.max"), 0);
                         });
 
                         it("an actor that lifts nothing is at 100 percent while carrying nothing", async function () {
@@ -1400,9 +1411,9 @@ export function registerCharacteristicsPcTests(quench) {
 
                             const effect = actor.getEncumbrancePenaltyEffects()[0];
 
-                            // No load against no capacity is the interpreted 100 percent case, so the actor takes
-                            // the top band with nothing carried. The 16 metre penalty lands as -16, because a 6e
-                            // system unit is one metre.
+                            // No load against no capacity is the interpreted 100 percent case, and 100 percent
+                            // is not above capacity, so the actor takes the 90 band with nothing carried. The 16
+                            // metre penalty lands as -16, because a 6e system unit is one metre.
                             assert.equal(actor.system.encumbrance.percent, 100);
                             assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, -5);
                             assert.equal(penaltyValue(effect, "system.characteristics.running.max"), -16);
@@ -1486,7 +1497,7 @@ export function registerCharacteristicsPcTests(quench) {
 
                             it("the derivation builds nothing when the setting carries nothing", async function () {
                                 // Zero lift capacity is the load the rule can still see at zero: 0 of 0 answers
-                                // 100 percent, which is the top band.
+                                // 100 percent, which is the 90 band.
                                 await actor.update({ "system.characteristics.str.value": -26 });
                                 await addCarriedWeight(actor, "Coin purse", 1);
 
@@ -1511,25 +1522,23 @@ export function registerCharacteristicsPcTests(quench) {
                                 pct: 15,
                                 dcvPenalty: -1,
                                 name: "Encumbered 15%",
-                                penalties: [
-                                    "system.characteristics.dcv.max=-1",
-                                    "system.penalties.dexRoll=-1",
-                                ],
+                                penalties: ["system.characteristics.dcv.max=-1", "system.penalties.dexRoll=-1"],
                             },
                             {
                                 weightLbs: 265,
                                 pct: 120,
-                                dcvPenalty: -5,
+                                dcvPenalty: 0,
+                                overCapacity: true,
                                 name: "Over Encumbered",
                                 penalties: [
-                                    "system.characteristics.dcv.max=-5",
-                                    "system.characteristics.flight.max=-8",
-                                    "system.characteristics.leaping.max=-8",
-                                    "system.characteristics.running.max=-8",
-                                    "system.characteristics.swimming.max=-8",
-                                    "system.characteristics.swinging.max=-8",
-                                    "system.characteristics.teleportation.max=-8",
-                                    "system.characteristics.tunneling.max=-8",
+                                    "system.characteristics.dcv.max=0",
+                                    "system.characteristics.flight.max=0",
+                                    "system.characteristics.leaping.max=0",
+                                    "system.characteristics.running.max=0",
+                                    "system.characteristics.swimming.max=0",
+                                    "system.characteristics.swinging.max=0",
+                                    "system.characteristics.teleportation.max=0",
+                                    "system.characteristics.tunneling.max=0",
                                     "system.penalties.dexRoll=-5",
                                 ],
                             },
@@ -1564,7 +1573,7 @@ export function registerCharacteristicsPcTests(quench) {
 
                             assert.equal(
                                 actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dcvPenalty,
-                                -5,
+                                0,
                             );
 
                             assert.equal(
@@ -1604,7 +1613,7 @@ export function registerCharacteristicsPcTests(quench) {
 
                             assert.equal(
                                 actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dcvPenalty,
-                                -5,
+                                0,
                                 "creating carried gear left no encumbrance effect behind",
                             );
                         });
@@ -1636,6 +1645,19 @@ export function registerCharacteristicsPcTests(quench) {
                                 assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, penaltyCase.dcvPenalty);
                                 assert.deepEqual(appliedPenalties(effect), penaltyCase.penalties);
 
+                                assert.equal(
+                                    actor.system.encumbrance.percent,
+                                    penaltyCase.pct,
+                                    `the block reported ${actor.system.encumbrance.percent} percent of capacity`,
+                                );
+
+                                if (penaltyCase.overCapacity) {
+                                    // The change rows say 0. Only the resulting characteristics prove the mode is
+                                    // OVERRIDE and not an addition of nothing.
+                                    assert.equal(getCharacteristicMaxFromActor(actor, "DCV"), 0);
+                                    assert.equal(getCharacteristicMaxFromActor(actor, "RUNNING"), 0);
+                                }
+
                                 // The DEX roll penalty rides system.penalties.dexRoll. It has no claim on the DEX
                                 // characteristic (but we had a bug that added one).
                                 assert.isUndefined(penaltyValue(effect, "system.characteristics.dex.max"));
@@ -1664,10 +1686,10 @@ export function registerCharacteristicsPcTests(quench) {
                             const effect = actor.getEncumbrancePenaltyEffects()[0];
 
                             // A 5e actor lifts nothing only below STR -25, where its lift table ends. A carried
-                            // load then has no capacity to measure against and answers Infinity percent. The
-                            // 16 metre penalty lands as -8 inches.
-                            assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, -5);
-                            assert.equal(penaltyValue(effect, "system.characteristics.running.max"), -8);
+                            // load then has no capacity to measure against and answers Infinity percent. That is
+                            // above capacity, so the effect sets DCV and running to 0.
+                            assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, 0);
+                            assert.equal(penaltyValue(effect, "system.characteristics.running.max"), 0);
                         });
 
                         it("an actor that lifts nothing is at 100 percent while carrying nothing", async function () {
@@ -1676,8 +1698,9 @@ export function registerCharacteristicsPcTests(quench) {
 
                             const effect = actor.getEncumbrancePenaltyEffects()[0];
 
-                            // No load against no capacity is the interpreted 100 percent case, so the actor takes
-                            // the top band with nothing carried. The 16 metre penalty lands as -8 inches.
+                            // No load against no capacity is the interpreted 100 percent case, and 100 percent
+                            // is not above capacity, so the actor takes the 90 band with nothing carried. The 16
+                            // metre penalty lands as -8 inches.
                             assert.equal(actor.system.encumbrance.percent, 100);
                             assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, -5);
                             assert.equal(penaltyValue(effect, "system.characteristics.running.max"), -8);

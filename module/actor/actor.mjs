@@ -26,6 +26,7 @@ import {
 import { HeroObjectCacheMixin } from "../utility/cache.mjs";
 import { characteristicValueToDiceParts } from "../utility/damage.mjs";
 import {
+    encumbranceChangeRow,
     encumbranceOffsetLevels,
     encumbrancePenaltyBandForPercent,
     encumbrancePercentCarried,
@@ -2490,43 +2491,49 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
         const percentCarried = encumbrancePercentCarried({ carriedMassKg, liftKg });
         const band = encumbrancePenaltyBandForPercent(percentCarried);
-        const dcvPenalty = Math.min(0, band.dcvPenalty + encumbranceOffsetLevels(this.items));
 
-        if (dcvPenalty === 0) {
+        // A Penalty Skill Level offsets an addition. An override sets a figure no offset can lift, and its
+        // zero must not delete the effect.
+        const dcvPenalty =
+            band.dcv.type === "add"
+                ? Math.min(0, band.dcv.value + encumbranceOffsetLevels(this.items))
+                : band.dcv.value;
+
+        if (band.dcv.type === "add" && dcvPenalty === 0) {
             return null;
         }
 
         // Past capacity the percentage says nothing useful.
-        const name = band.minPercent > 100 ? "Over Encumbered" : `Encumbered ${percentCarried}%`;
+        const name = percentCarried > 100 ? "Over Encumbered" : `Encumbered ${percentCarried}%`;
         const statusId = band.statusId;
 
-        const changes = [
-            {
-                key: "system.characteristics.dcv.max",
-                value: dcvPenalty,
-                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-            },
-        ];
+        const changes = [];
+
+        changes.push(encumbranceChangeRow("system.characteristics.dcv.max", band.dcv, dcvPenalty));
 
         changes.push({
-            key: "system.penalties.dexRoll",
-            value: band.dexRollPenalty,
-            type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-            priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
+            ...encumbranceChangeRow("system.penalties.dexRoll", band.dexRoll, band.dexRoll.value),
             phase: "final",
         });
 
-        // A 5e actor stores movement in inches
-        const movementPenalty = convertMetersToSystemUnits(band.movementPenaltyInMeters, this.is5e);
-        if (movementPenalty !== 0) {
+        if (band.movement.type === "override") {
             for (const movementKey of ENCUMBERED_MOVEMENT_KEYS) {
-                changes.push({
-                    key: `system.characteristics.${movementKey}.max`,
-                    value: movementPenalty,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                });
+                changes.push(
+                    encumbranceChangeRow(
+                        `system.characteristics.${movementKey}.max`,
+                        band.movement,
+                        band.movement.value,
+                    ),
+                );
+            }
+        } else if (band.movement.value !== 0) {
+            // A 5e actor stores movement in inches
+            const movementPenalty = convertMetersToSystemUnits(band.movement.value, this.is5e);
+
+            for (const movementKey of ENCUMBERED_MOVEMENT_KEYS) {
+                changes.push(
+                    encumbranceChangeRow(`system.characteristics.${movementKey}.max`, band.movement, movementPenalty),
+                );
             }
         }
 
@@ -2539,7 +2546,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
                 [game.system.id]: {
                     encumbrance: true,
                     dcvPenalty: dcvPenalty,
-                    dexRollPenalty: band.dexRollPenalty,
+                    dexRollPenalty: band.dexRoll.value,
                     endCostPerTurn: band.endCostPerTurn,
                 },
             },
@@ -3009,7 +3016,17 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         }
         const charRoll = characteristic.roll;
 
-        const heroRoller = new HeroRoller().makeSuccessRoll(true, charRoll, `Base ${label} roll`).addDice(3);
+        // The getter already moved the target. Undo that move so the formula can show each penalty: a
+        // difficulty penalty rides the dice side as an addition, the way the AP penalty does, so
+        // 3d6 + 3 <= 11 is the same test as 3d6 <= 8. Each contributing effect gets its own term.
+        const penaltyTags = label.toLowerCase() === "dex" ? this.rollPenaltyTags("system.penalties.dexRoll") : [];
+        const totalPenalty = penaltyTags.reduce((total, tag) => total + tag.value, 0);
+
+        const heroRoller = new HeroRoller()
+            .makeSuccessRoll(true, charRoll - totalPenalty, `Base ${label} roll`)
+            .addDice(3);
+
+        penaltyTags.forEach((tag) => heroRoller.addNumber(-tag.value, tag.name, tag.title));
 
         const { flavor } = await doSuccessRoll(
             this,
@@ -3017,17 +3034,9 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             `${label.toUpperCase()} (${charRoll}-) characteristic roll`,
         );
 
-        // The getter already moved the target, so each contributing effect arrives as a card tag,
-        // the way skill rolls build theirs, never as a formula term.
-        let penaltyTags = [];
-
-        if (label.toLowerCase() === "dex") {
-            penaltyTags = this.rollPenaltyTags("system.penalties.dexRoll");
-        }
-
         // PH: FIXME: Function doesn't consume resources
         const speaker = ChatMessage.getSpeaker({ actor: this, token });
-        return generateSuccessChatCard(this, speaker, flavor, heroRoller, "", penaltyTags);
+        return generateSuccessChatCard(this, speaker, flavor, heroRoller, "");
     }
 
     async onCharacteristicFullRoll({ label, token }) {

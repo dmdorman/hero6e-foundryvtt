@@ -844,20 +844,25 @@ async function isActivatedForThisUseInternal(item, rollClass, options) {
         } else if (activationRoll.type === RSR_ROLL_TYPE.CHARACTERISTIC_ROLL) {
             const charKey = activationRoll.characteristicKey.toLowerCase();
             const characteristic = actor.getCharacteristic(charKey);
-            const baseRequiredRoll = characteristic.roll;
             const apPenalty = calculateRollApPenalty(item, rar);
             const divisor = findRollDivisor(rar);
 
-            // PH: FIXME: what about additional skill levels used to influence the activation roll?
-            // PH: FIXME: not including penalties in an obvious way ... should also include the tags for them
-            roller
-                .makeSuccessRoll(true, baseRequiredRoll, `Base ${charKey} roll`)
-                .addDice(3)
-                .addNumber(
-                    apPenalty,
-                    `AP penalty`,
-                    `${item.activePoints} AP / ${divisor} -> ${apPenalty.signedString()}`,
-                );
+            // The getter already moved the target. Undo that move so the formula can show each penalty: a
+            // difficulty penalty rides the dice side as an addition, the way the AP penalty does, so
+            // 3d6 + 3 <= 11 is the same test as 3d6 <= 8. Each contributing effect gets its own term.
+            const penaltyTags = charKey === "dex" ? actor.rollPenaltyTags("system.penalties.dexRoll") : [];
+            const totalPenalty = penaltyTags.reduce((total, tag) => total + tag.value, 0);
+            const baseRequiredRoll = characteristic.roll - totalPenalty;
+
+            roller.makeSuccessRoll(true, baseRequiredRoll, `Base ${charKey} roll`).addDice(3);
+
+            penaltyTags.forEach((tag) => roller.addNumber(-tag.value, tag.name, tag.title));
+
+            roller.addNumber(
+                apPenalty,
+                `AP penalty`,
+                `${item.activePoints} AP / ${divisor} -> ${apPenalty.signedString()}`,
+            );
 
             const { succeeded: succeed, flavor: updatedFlavor } = await doSuccessRoll(
                 actor,
