@@ -3,6 +3,7 @@
 ### Version 5.0.7 So Far ... [Hero System 6e (Unofficial) v2](https://github.com/dmdorman/hero6e-foundryvtt)
 
 - Only CVs now follow the single halving rule. [#4845](https://github.com/dmdorman/hero6e-foundryvtt/issues/4845)
+- Encumbered END penalty no longer applies on each phase. [#4848](https://github.com/dmdorman/hero6e-foundryvtt/issues/4848)
 
 ### Version 5.0.6 202612012
 

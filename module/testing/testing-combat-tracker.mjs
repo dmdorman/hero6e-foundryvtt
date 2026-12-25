@@ -3133,60 +3133,96 @@ export function registerCombatTrackerFixValidationTests(quench) {
                     ).to.be.false;
                 });
 
-                it("Should spend the encumbered END cost on the first Phase of a turn", async function () {
-                    const porter = await makeActor("_Quench Encumbered Porter", {
-                        extra: {
-                            characteristics: {
-                                dex: { value: 10, max: 10 },
-                                spd: { value: 2, max: 2 },
-                                str: { value: 10, max: 10 },
-                                end: { value: 20, max: 20 },
+                describe("Encumbered END upkeep", function () {
+                    let savedAutomation;
+                    let porter;
+
+                    before(async function () {
+                        // Post-Segment 12 Recoveries restore END, and every Turn boundary crosses them. Pin them
+                        // off so the only movement in END is the charge under test.
+                        savedAutomation = await getAndSetGameSetting("automation", "none");
+
+                        porter = await makeActor("_Quench Encumbered Porter", {
+                            extra: {
+                                characteristics: {
+                                    dex: { value: 10, max: 10 },
+                                    spd: { value: 2, max: 2 },
+                                    str: { value: 10, max: 10 },
+                                    end: { value: 20, max: 20 },
+                                },
                             },
-                        },
+                        });
+
+                        // 220 lb is 99.8 kg against the 100 kg a 6e STR 10 lifts, so the load sits in the 90
+                        // percent band: DCV -5, movement -16 m, and 4 END on each of the actor's Turns.
+                        const loadXml = `
+                            <EQUIPMENT>
+                                <POWER XMLID="EGOATTACK" ID="1709342586862" BASECOST="0.0" LEVELS="1"
+                                    ALIAS="Portage" POSITION="17" MULTIPLIER="1.0" GRAPHIC="Burst"
+                                    COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes"
+                                    INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="Portage Crate" USESTANDARDEFFECT="No"
+                                    QUANTITY="1" AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes" PRICE="0.0"
+                                    WEIGHT="220" CARRIED="Yes"/>
+                            </EQUIPMENT>
+                        `;
+                        await HeroSystem6eItem.create(HeroSystem6eItem.itemDataFromXml(loadXml, porter), {
+                            parent: porter,
+                        });
+
+                        // Two levels bought against encumbrance offset the DCV penalty only. Rebuilding END from
+                        // the stored DCV would answer 2 here, so this purchase separates the band's 4 from a
+                        // rebuilt figure.
+                        await HeroSystem6eItem.create(
+                            {
+                                name: "Encumbrance Offset",
+                                type: "skill",
+                                system: { XMLID: "PENALTY_SKILL_LEVELS", LEVELS: 2, OPTION_ALIAS: "Encumbrance" },
+                            },
+                            { parent: porter },
+                        );
                     });
 
-                    // 220 lb is 99.8 kg against the 100 kg a 6e STR 10 lifts, so the load sits in the 90 percent
-                    // band: DCV -5, movement -16 m, and 4 END on each of the actor's turns.
-                    const loadXml = `
-                        <EQUIPMENT>
-                            <POWER XMLID="EGOATTACK" ID="1709342586862" BASECOST="0.0" LEVELS="1"
-                                ALIAS="Portage" POSITION="17" MULTIPLIER="1.0" GRAPHIC="Burst"
-                                COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes"
-                                INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="Portage Crate" USESTANDARDEFFECT="No"
-                                QUANTITY="1" AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes" PRICE="0.0"
-                                WEIGHT="220" CARRIED="Yes"/>
-                        </EQUIPMENT>
-                    `;
-                    await HeroSystem6eItem.create(HeroSystem6eItem.itemDataFromXml(loadXml, porter), {
-                        parent: porter,
+                    after(async function () {
+                        await game.settings.set(game.system.id, "automation", savedAutomation);
                     });
 
-                    // Two levels bought against encumbrance offset the DCV penalty only. Rebuilding END from the
-                    // stored DCV would answer 2 here, so this purchase is what separates the derived figure of 4
-                    // from a rebuilt one.
-                    await HeroSystem6eItem.create(
-                        {
-                            name: "Encumbrance Offset",
-                            type: "skill",
-                            system: { XMLID: "PENALTY_SKILL_LEVELS", LEVELS: 2, OPTION_ALIAS: "Encumbrance" },
-                        },
-                        { parent: porter },
-                    );
+                    it("Should spend the encumbered END cost once per Turn, not once per Phase", async function () {
+                        expect(porter.system.encumbrance.endCostPerTurn, "the 90 percent band costs 4 END").to.equal(4);
 
-                    expect(porter.system.encumbrance.endCostPerTurn, "the 90 percent band costs 4 END").to.equal(4);
+                        const combat = await makeCombat([porter]);
+                        const combatant = combatantFor(combat, porter);
 
-                    const combat = await makeCombat([porter]);
-                    await combat.startCombat();
-                    await combat.settleMaintenance();
+                        const stamp = () => combatant.getFlag(game.system.id, "encumbranceEndChargedTurn") ?? null;
+                        const endAtStart = porter.getCharacteristic("end").value;
+                        const endSpent = () => endAtStart - porter.getCharacteristic("end").value;
 
-                    const combatant = combatantFor(combat, porter);
-                    const endBefore = porter.getCharacteristic("end").value;
+                        // SPD 2 Phases on Segments 6 and 12, and Start Combat opens on Segment 12. So Turn 1
+                        // offers one Phase, and the nextTurn after it opens Turn 2 at Segment 6.
+                        await combat.startCombat();
+                        await combat.settleMaintenance();
 
-                    await combat._phaseStartUpkeepCard(combatant, combat.segment);
+                        expect(combat.round, "precondition: Turn 1").to.equal(1);
+                        expect(combat.segment, "precondition: the Turn's first Phase").to.equal(12);
+                        expect(endSpent(), "the first Phase of a Turn spends the band's END").to.equal(4);
+                        expect(stamp(), "the Turn that paid is stamped").to.equal(1);
 
-                    const endAfter = porter.getCharacteristic("end").value;
+                        await combat.nextTurn();
+                        await combat.settleMaintenance();
 
-                    expect(endBefore - endAfter, "the Phase spent the band's END cost").to.equal(4);
+                        expect(combat.round, "precondition: Turn 2 opened").to.equal(2);
+                        expect(combat.segment, "precondition: Turn 2 opened on its first Phase").to.equal(6);
+                        expect(endSpent(), "a new Turn spends the band's END again").to.equal(8);
+                        expect(stamp(), "the stamp moved to the new Turn").to.equal(2);
+
+                        // The discriminator: this advance stays inside Turn 2, so a Phase start alone owes nothing.
+                        await combat.nextTurn();
+                        await combat.settleMaintenance();
+
+                        expect(combat.round, "precondition: still Turn 2").to.equal(2);
+                        expect(combat.segment, "precondition: Turn 2's second Phase").to.equal(12);
+                        expect(endSpent(), "the second Phase of one Turn spends no END").to.equal(8);
+                        expect(stamp(), "the stamp holds the Turn that paid").to.equal(2);
+                    });
                 });
 
                 it("Should carry an actor rename to its prototype and matching scene tokens (#4687)", async function () {

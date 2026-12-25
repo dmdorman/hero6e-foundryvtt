@@ -2254,6 +2254,7 @@ export class HeroSystem6eCombatSingle extends Combat {
                 [`flags.${game.system.id}.haymaker`]: null,
                 [`flags.${game.system.id}.delayedActions`]: null,
                 [`flags.${game.system.id}.spentEndOn`]: null,
+                [`flags.${game.system.id}.encumbranceEndChargedTurn`]: null,
                 [`flags.${game.system.id}.koRecoveredOn`]: null,
                 [`flags.${game.system.id}.koRecoveredAbs`]: null,
                 [`flags.${game.system.id}.koStartAbs`]: null,
@@ -2852,10 +2853,15 @@ export class HeroSystem6eCombatSingle extends Combat {
         // Encumbrance END upkeep
         const [encumbered] = actor.getEncumbrancePenaltyEffects();
         if (encumbered) {
-            // A Penalty Skill Level bought against encumbrance offsets the DCV penalty only, never the band's END cost.
             const endCostPerTurn = encumbered.flags[game.system.id].endCostPerTurn;
 
-            if (endCostPerTurn > 0) {
+            // The band's END is a Turn cost, and one Turn holds every Phase the actor's SPD gives them.
+            // Rewinding does not refund the spend, so the stamp never steps back to re-charge it.
+            const chargedTurn = combatant.getFlag(game.system.id, "encumbranceEndChargedTurn") ?? 0;
+
+            if (endCostPerTurn > 0 && chargedTurn < this.round) {
+                await combatant.setFlag(game.system.id, "encumbranceEndChargedTurn", this.round);
+
                 spentResources.totalEnd += endCostPerTurn;
                 content += `<li>${encumbered.name} (${endCostPerTurn})</li>`;
 
