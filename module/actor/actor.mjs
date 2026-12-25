@@ -2371,7 +2371,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
                 // the defenders DCV is halved. Note that we are not affecting the attacker OCV which could be halved: this is not perfect.
                 key: "system.characteristics.dcv.max",
                 value: sizeDetails.dcv,
-                mode: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
                 priority: this.is5e
                     ? CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD
                     : CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.OVERRIDE, // 6e don't allow this to be halved - see note above
@@ -2379,19 +2379,19 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             {
                 key: "system.characteristics.str.max",
                 value: sizeDetails.str,
-                mode: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
                 priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
             },
             {
                 key: "kbResistance",
                 value: sizeDetails.kbResistance,
-                mode: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
                 priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
             },
             {
                 key: "system.characteristics.body.max",
                 value: sizeDetails.body,
-                mode: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
                 priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
             },
         ];
@@ -2431,7 +2431,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             {
                 key: "system.characteristics.dcv.max",
                 value: details.dcv,
-                mode: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
                 priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
             },
         ];
@@ -2504,7 +2504,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             {
                 key: "system.characteristics.dcv.max",
                 value: dcvPenalty,
-                mode: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
                 priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
             },
         ];
@@ -2512,7 +2512,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         changes.push({
             key: "system.penalties.dexRoll",
             value: band.dexRollPenalty,
-            mode: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+            type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
             priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
             phase: "final",
         });
@@ -2524,7 +2524,7 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
                 changes.push({
                     key: `system.characteristics.${movementKey}.max`,
                     value: movementPenalty,
-                    mode: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
                     priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                 });
             }
