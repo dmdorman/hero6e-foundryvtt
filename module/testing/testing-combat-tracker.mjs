@@ -3187,7 +3187,10 @@ export function registerCombatTrackerFixValidationTests(quench) {
                     });
 
                     it("Should spend the encumbered END cost once per Turn, not once per Phase", async function () {
-                        expect(porter.system.encumbrance.endCostPerTurn, "the 90 percent band costs 4 END").to.equal(4);
+                        const [encumbered] = porter.getEncumbrancePenaltyEffects();
+                        const endCostPerTurn = encumbered.flags[game.system.id].endCostPerTurn;
+
+                        expect(endCostPerTurn, "the 90 percent band costs 4 END").to.equal(4);
 
                         const combat = await makeCombat([porter]);
                         const combatant = combatantFor(combat, porter);
