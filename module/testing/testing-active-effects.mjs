@@ -1,6 +1,6 @@
 import { _startIfIsAContinuingCharge, HeroSystem6eItem } from "../item/item.mjs";
 import { isActivatedForThisUse_TestingOnly } from "../item/item-requires-roll.mjs";
-import { HeroRoll } from "../heroRoller/dice.mjs";
+import { HeroRoll, HeroRoller } from "../heroRoller/dice.mjs";
 import { activeEffectChangeType, activeEffectChanges } from "../utility/active-effects.mjs";
 import { convertCmToInches, convertKgToLbs } from "../utility/units.mjs";
 import { expireEffects, getPowerInfo } from "../utility/util.mjs";
@@ -644,6 +644,201 @@ export function registerItemActiveEffectSyncTests(quench) {
                         }
 
                         assert.equal(game.messages.size, messagesBefore, "the test left its chat message behind");
+                    });
+
+                    // A skill activation is a skill roll, so the DEX roll penalty belongs to it too.
+                    // The bare <SKILL> root makes a skill-type item; an <EQUIPMENT> wrapper would force type
+                    // "equipment", and uncarried equipment is never active, so a RAR would never match it.
+                    const BREAKFALL_SKILL_XML = `
+                        <SKILL XMLID="BREAKFALL" ID="1709342537946" BASECOST="3.0" LEVELS="0" ALIAS="Breakfall"
+                            POSITION="4" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255"
+                            SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME=""
+                            CHARACTERISTIC="DEX" FAMILIARITY="No" PROFICIENCY="No" LEVELSONLY="No">
+                            <NOTES/>
+                        </SKILL>
+                    `;
+
+                    const BREAKFALL_ACTIVATION_XML = `
+                        <EQUIPMENT>
+                            <POWER XMLID="AID" ID="1709342537947" BASECOST="5.0" LEVELS="1" ALIAS="Breakfall Activation"
+                                POSITION="5" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255"
+                                SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes"
+                                NAME="Breakfall Activation Probe" INPUT="BODY" USESTANDARDEFFECT="No"
+                                QUANTITY="1" AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes">
+                                <MODIFIER XMLID="REQUIRESASKILLROLL" ID="1709342537948" BASECOST="-0.5" LEVELS="0"
+                                    ALIAS="Requires A Breakfall Roll" POSITION="-1" MULTIPLIER="1.0" GRAPHIC="Burst"
+                                    COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" OPTION="BASICRSR"
+                                    OPTIONID="BASICRSR" OPTION_ALIAS="Basic RSR" INCLUDE_NOTES_IN_PRINTOUT="Yes"
+                                    NAME="" COMMENTS="" PRIVATE="No" FORCEALLOW="No" TYPE="0" ROLLALIAS="Breakfall">
+                                    <NOTES/>
+                                </MODIFIER>
+                            </POWER>
+                        </EQUIPMENT>
+                    `;
+
+                    it("the DEX skill activation card names the encumbrance penalty", async function () {
+                        await HeroSystem6eItem.create(
+                            HeroSystem6eItem.itemDataFromXml(BREAKFALL_SKILL_XML, encumberedActor),
+                            { parent: encumberedActor },
+                        );
+
+                        const activationItem = await HeroSystem6eItem.create(
+                            HeroSystem6eItem.itemDataFromXml(BREAKFALL_ACTIVATION_XML, encumberedActor),
+                            { parent: encumberedActor },
+                        );
+
+                        const messagesBefore = game.messages.size;
+
+                        await isActivatedForThisUse_TestingOnly(activationItem, HeroRoll, {});
+
+                        const card = game.messages.contents[game.messages.size - 1];
+                        const content = card?.content ?? "";
+
+                        assert.include(
+                            content,
+                            "Encumbered 60%",
+                            "the skill activation card did not name the encumbrance penalty",
+                        );
+                        // 9 base + 2 dex - 3 encumbrance - 1 AP (the fixture's 5 AP against the default divisor).
+                        assert.include(
+                            content,
+                            "Base Breakfall roll 7",
+                            `the skill activation card did not carry the penalised target: ${content}`,
+                        );
+                        assert.include(
+                            content,
+                            "AP Penalty -1",
+                            "the skill activation card dropped the AP penalty term",
+                        );
+
+                        await activationItem.delete();
+
+                        if (card) {
+                            await card.delete();
+                        }
+
+                        assert.equal(game.messages.size, messagesBefore, "the test left its chat message behind");
+                    });
+
+                    it("prepareSkillRoll sums components and penalty for a DEX skill", function () {
+                        const breakfall = encumberedActor.items.find((i) => i.name === "Breakfall");
+
+                        const roller = breakfall.prepareSkillRoll(new HeroRoller());
+
+                        assert.equal(roller.getSuccessValue(), 8, `the target answered ${roller.getSuccessValue()}`);
+
+                        const tagNames = roller.successTags().map((tag) => tag.name);
+
+                        assert.deepEqual(
+                            tagNames,
+                            ["Base Skill", "dex", "Encumbered 60%"],
+                            `the tags read ${tagNames.join(", ")}`,
+                        );
+                    });
+
+                    it("prepareSkillRoll carries no DEX penalty for a GENERAL skill", async function () {
+                        const generalSkill = await HeroSystem6eItem.create(
+                            HeroSystem6eItem.itemDataFromXml(
+                                `
+                                <SKILL XMLID="KNOWLEDGE_SKILL" ID="1709342537949" BASECOST="2.0" LEVELS="0"
+                                    ALIAS="KS" POSITION="6" MULTIPLIER="1.0" GRAPHIC="Burst"
+                                    COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes"
+                                    INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" INPUT="sandwiches"
+                                    CHARACTERISTIC="GENERAL" FAMILIARITY="No" PROFICIENCY="No"
+                                    LEVELSONLY="No" TYPE="General">
+                                    <NOTES/>
+                                </SKILL>
+                            `,
+                                encumberedActor,
+                            ),
+                            { parent: encumberedActor },
+                        );
+
+                        const roller = generalSkill.prepareSkillRoll(new HeroRoller());
+
+                        assert.equal(roller.getSuccessValue(), 11, `the target answered ${roller.getSuccessValue()}`);
+
+                        const penaltyTags = roller.successTags().filter((tag) => tag.name === "Encumbered 60%");
+
+                        assert.equal(penaltyTags.length, 0, "a GENERAL skill carried the DEX roll penalty");
+
+                        await generalSkill.delete();
+                    });
+
+                    it("prepareSkillRoll leaves item-backed tags to the vetted array", async function () {
+                        const perception = await HeroSystem6eItem.create(
+                            HeroSystem6eItem.itemDataFromXml(
+                                `
+                                <SKILL XMLID="PERCEPTION" ID="1709342537950" BASECOST="3.0" LEVELS="0"
+                                    ALIAS="Perception" POSITION="8" MULTIPLIER="1.0" GRAPHIC="Burst"
+                                    COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes"
+                                    INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" INPUT=""
+                                    CHARACTERISTIC="INT" FAMILIARITY="No" PROFICIENCY="No"
+                                    LEVELSONLY="No" TYPE="Some">
+                                    <NOTES/>
+                                </SKILL>
+                            `,
+                                encumberedActor,
+                            ),
+                            { parent: encumberedActor },
+                        );
+
+                        const enhancedPerception = await HeroSystem6eItem.create(
+                            HeroSystem6eItem.itemDataFromXml(
+                                `
+                                <POWER XMLID="ENHANCEDPERCEPTION" ID="1738452641594" BASECOST="0.0" LEVELS="3"
+                                    ALIAS="Enhanced Perception" POSITION="0" MULTIPLIER="1.0" GRAPHIC="Burst"
+                                    COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" OPTION="ALL"
+                                    OPTIONID="ALL" OPTION_ALIAS="all Sense Groups" INCLUDE_NOTES_IN_PRINTOUT="Yes"
+                                    NAME="" QUANTITY="1" AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes">
+                                </POWER>
+                            `,
+                                encumberedActor,
+                            ),
+                            { parent: encumberedActor },
+                        );
+
+                        // Omitting the array keeps the active Enhanced Perception tag, as the activation branch needs.
+                        const allRoller = perception.prepareSkillRoll(new HeroRoller());
+
+                        const allNames = allRoller.successTags().map((tag) => tag.name);
+
+                        assert.include(allNames, "Enhanced Perception", `the tags read ${allNames.join(", ")}`);
+
+                        // An empty array is the caller saying no item contributes, e.g. every box unchecked.
+                        const emptyRoller = perception.prepareSkillRoll(new HeroRoller(), []);
+
+                        const emptyNames = emptyRoller.successTags().map((tag) => tag.name);
+
+                        assert.notInclude(
+                            emptyNames,
+                            "Enhanced Perception",
+                            `the vetted run kept the tag: ${emptyNames.join(", ")}`,
+                        );
+
+                        assert.equal(
+                            allRoller.getSuccessValue() - emptyRoller.getSuccessValue(),
+                            3,
+                            "the dropped Enhanced Perception tag was worth less or more than its 3 levels",
+                        );
+
+                        // A vetted entry lands in place of the dropped tag, with the caller's own title.
+                        const vettedRoller = perception.prepareSkillRoll(new HeroRoller(), [
+                            { value: 3, name: "Enhanced Perception", title: "ALL vetted" },
+                        ]);
+
+                        assert.equal(
+                            vettedRoller.getSuccessValue(),
+                            allRoller.getSuccessValue(),
+                            "the vetted entry did not restore the target",
+                        );
+
+                        const vettedTag = vettedRoller.successTags().find((tag) => tag.name === "Enhanced Perception");
+
+                        assert.equal(vettedTag.title, "ALL vetted", "the vetted entry landed with a different title");
+
+                        await enhancedPerception.delete();
+                        await perception.delete();
                     });
 
                     it("the derived block writes the movement penalty in the actor's own units", function () {

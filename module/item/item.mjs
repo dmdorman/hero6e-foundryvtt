@@ -1516,6 +1516,45 @@ export class HeroSystem6eItem extends HeroObjectCacheMixin(Item) {
         );
     }
 
+    /**
+     * Prepare a HeroRoller for a skill roll: three dice against the sum of the skill's roll
+     * components, one tag per component, plus one tag per accumulated DEX roll penalty when
+     * the skill is DEX-based. The caller injects any further modifiers, e.g. the AP penalty.
+     *
+     * @param {HeroRoller} heroRoller Roller to prepare.
+     * @param {object[]} [vettedContributions] Item contributions the caller has vetted, each with
+     *                                        `value`, `name`, and `title`. When passed, the
+     *                                        item-backed entries of `system.tags` are left to this
+     *                                        array. Omit it to include every `system.tags` entry.
+     *
+     * @returns {HeroRoller} The same roller, for chaining.
+     */
+    prepareSkillRoll(heroRoller, vettedContributions) {
+        heroRoller.makeSuccessRoll(true, 0, `Base ${this.name} roll`).addDice(3);
+
+        for (const tag of this.system.tags) {
+            if (vettedContributions && tag.itemId) {
+                continue;
+            }
+
+            heroRoller.addSuccessNumber(tag.value, tag.name, tag.title);
+        }
+
+        if (vettedContributions) {
+            for (const contribution of vettedContributions) {
+                heroRoller.addSuccessNumber(contribution.value, contribution.name, contribution.title);
+            }
+        }
+
+        if (this.system.CHARACTERISTIC === "DEX") {
+            for (const tag of this.actor.rollPenaltyTags("system.penalties.dexRoll")) {
+                heroRoller.addSuccessNumber(tag.value, tag.name, tag.title);
+            }
+        }
+
+        return heroRoller;
+    }
+
     canBeAbortedTo() {
         // Maneuvers have their own rules for what can be used for an abort.
         if (["maneuver", "martialart"].includes(this.type)) {

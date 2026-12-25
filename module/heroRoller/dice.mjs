@@ -252,6 +252,7 @@ export class HeroRoller {
 
         this._successValue = undefined;
         this._successRolledValue = undefined;
+        this._successTags = [];
 
         // STUN only?
         this._noBody = false;
@@ -650,6 +651,33 @@ export class HeroRoller {
         return this;
     }
 
+    /**
+     * Add/subtract value to the success target but not the dice roll.
+     *
+     * @param {number} value Contribution to the target, e.g. -3 for an encumbrance penalty. Skipped when falsy.
+     * @param {string} description Tag name shown on the card.
+     * @param {string} [tooltip] Tag tooltip. Omit for no tooltip.
+     *
+     * @returns {HeroRoller} This roller, for chaining.
+     */
+    addSuccessNumber(value, description, tooltip) {
+        if (value) {
+            if (this._type !== HeroRoller.ROLL_TYPE.SUCCESS) {
+                throw new Error(`Doesn't make sense to addSuccessNumber for ${this._type} roll`);
+            }
+
+            this._successValue += value;
+
+            if (this._typeTag) {
+                this._typeTag.value = this._successValue;
+            }
+
+            this._successTags.push({ value: value, name: description, title: tooltip });
+        }
+
+        return this;
+    }
+
     /** Standard to-hit prologue: base 11 plus the attacking CV, kept visible even at 0 */
     addToHitBase(hitCharacteristic, attacksWith) {
         return this.addNumber(11, "Base to hit").addNumber(hitCharacteristic, attacksWith, undefined, {
@@ -739,7 +767,8 @@ export class HeroRoller {
 
     tags() {
         const tags = [
-            this.#rollTypeTag(),
+            this._typeTag,
+            ...this._successTags,
             ...this._formulaTerms.map((term) => {
                 return term.options._hrTag;
             }),
@@ -748,8 +777,13 @@ export class HeroRoller {
         return tags;
     }
 
-    #rollTypeTag() {
-        return this._typeTag;
+    /**
+     * Report the numbers added to the success target through addSuccessNumber.
+     *
+     * @returns {object[]} One tag per value, in the order added.
+     */
+    successTags() {
+        return this._successTags;
     }
 
     getFormula() {
@@ -1133,6 +1167,7 @@ export class HeroRoller {
 
             _successValue: this._successValue,
             _successRolledValue: this._successRolledValue,
+            _successTags: this._successTags,
 
             _noBody: this._noBody,
         };
@@ -1197,6 +1232,7 @@ export class HeroRoller {
 
         heroRoller._successValue = dataObj._successValue;
         heroRoller._successRolledValue = dataObj._successRolledValue;
+        heroRoller._successTags = dataObj._successTags ?? [];
 
         heroRoller._noBody = dataObj._noBody;
 

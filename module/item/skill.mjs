@@ -176,7 +176,14 @@ async function skillRoll(item, actor, formElement) {
     }
 
     const formData = new FormDataExtended(formElement)?.object;
-    const skillRoller = new HeroRoller().addDice(3);
+
+    // The checked boxes vet which item contributions roll with. Enhanced Perception rides in
+    // system.tags with an itemId; skill levels contribute their levels below.
+    const skillLevelInputsChecked = formElement.querySelectorAll("INPUT:checked");
+
+    const checkedItemIds = new Set([...skillLevelInputsChecked].map((input) => input.dataset.itemId));
+
+    const vettedContributions = item.system.tags.filter((tag) => tag.itemId && checkedItemIds.has(tag.itemId));
 
     // SkillMods
     for (const [modKey, modValue] of Object.entries(formData)) {
@@ -189,41 +196,14 @@ async function skillRoll(item, actor, formElement) {
         }
     }
 
-    let tags = foundry.utils.deepClone(item.system.tags);
-
-    // Build success requirement from the base tags
-    let successValue = 0;
-    for (const tag of tags) {
-        successValue = successValue + tag.value;
-    }
-
-    // Skill Levels (back out the ones that are unchecked)
-    const skillLevelInputsNotChecked = formElement.querySelectorAll("INPUT:not(:checked)");
-    for (const skillLevelInput of skillLevelInputsNotChecked) {
-        const skillModItem = actor.items.get(skillLevelInput.dataset.itemId);
-        if (!skillModItem) {
-            continue;
-        }
-
-        const tag = tags.find((o) => o.itemId === skillModItem.id);
-        if (tag) {
-            successValue -= tag.value;
-            tags = tags.filter((t) => t.itemId !== tag.itemId);
-        } else {
-            console.log(`Unable to find tag for ${skillModItem.name}`);
-        }
-    }
-
     // Skill Levels (additive)
-    const skillLevelInputsChecked = formElement.querySelectorAll("INPUT:checked");
     for (const skillLevelInput of skillLevelInputsChecked) {
         const skillModItem = actor.items.get(skillLevelInput.dataset.itemId);
         if (!skillModItem) {
             continue;
         }
 
-        // ENHANCEDPERCEPTION is already included elsewhere
-        // and we just backed them out above  (skillLevelInputsNotChecked)
+        // ENHANCEDPERCEPTION arrives valued through system.tags.
         if (skillModItem.system.XMLID === "ENHANCEDPERCEPTION") {
             continue;
         }
@@ -247,22 +227,21 @@ async function skillRoll(item, actor, formElement) {
                 }
             }
         }
-        tags.push({
-            value: modifier,
-            name: skillModItem.name,
-            title: skillModItem.system.description,
-        });
-        successValue += modifier;
+        vettedContributions.push({ value: modifier, name: skillModItem.name, title: skillModItem.system.description });
     }
+
+    const skillRoller = item.prepareSkillRoll(new HeroRoller(), vettedContributions);
 
     // Roll Modifier, from form, which can be negative or positive.
     const modValue = parseInt(formElement.mod.value || 0);
+
     if (modValue !== 0) {
-        tags.push({ value: modValue, name: "Roll Modifier", title: `User Entered Roll Modifier ${modValue}` });
-        successValue = successValue + modValue;
+        skillRoller.addSuccessNumber(modValue, "Roll Modifier", `User Entered Roll Modifier ${modValue}`);
     }
 
-    await skillRoller.makeSuccessRoll(true, successValue).roll();
+    const successValue = skillRoller.getSuccessValue();
+
+    await skillRoller.roll();
 
     const succeeded = skillRoller.getSuccess();
     const autoSuccess = skillRoller.getAutoSuccess();
@@ -313,7 +292,7 @@ async function skillRoll(item, actor, formElement) {
 
     // render card
     const cardData = {
-        tags: tags.map((tag) => {
+        tags: skillRoller.successTags().map((tag) => {
             return { ...tag, value: tag.value.signedString() };
         }),
         rolls: skillRoller.rawRolls(),

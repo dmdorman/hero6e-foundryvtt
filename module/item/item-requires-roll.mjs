@@ -874,18 +874,16 @@ async function isActivatedForThisUseInternal(item, rollClass, options) {
         } else if (activationRoll.type === RSR_ROLL_TYPE.ITEM_ROLL) {
             // At this point there should be only 1 requiredSkills entry
             const skill = activationRoll.requiredSkills[0].activeItems[0]; // PH: FIXME: Kludge. How do we best handle multiple powers of the same type?
-            const baseRequiredRoll = parseInt(skill.system.roll);
             const apPenalty = calculateRollApPenalty(item, rar);
             const divisor = findRollDivisor(rar);
 
             // PH: FIXME: what about additional skill levels used to influence the activation roll? Can they apply to this?
-            roller
-                .makeSuccessRoll(true, baseRequiredRoll, `Base ${skill.name} roll`)
-                .addDice(3)
-                .addNumber(
-                    apPenalty,
+            skill
+                .prepareSkillRoll(roller)
+                .addSuccessNumber(
+                    -apPenalty,
                     `AP Penalty`,
-                    `${item.activePoints} AP / ${divisor} -> ${apPenalty.signedString()}`,
+                    `${item.activePoints} AP / ${divisor} -> ${(-apPenalty).signedString()}`,
                 );
 
             const { succeeded: succeed, flavor: updatedFlavor } = await doSuccessRoll(
