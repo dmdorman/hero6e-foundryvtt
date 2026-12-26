@@ -2890,30 +2890,29 @@ export async function _onRollBreakfall(event) {
 
         ChatMessage.create(chatData);
     } else {
-        // We have confirmed we have enough resources and spent them, now we need to roll the breakfall
-        const skillRoller = new HeroRoller().addDice(3);
-        let successValue = 0;
-        const tags = foundry.utils.deepClone(breakFallItem.system.tags);
-        for (const tag of tags) {
-            successValue = successValue + tag.value;
-        }
-
+        // We have confirmed we have enough resources and spent them, now we need to roll the breakfall.
+        // prepareSkillRoll brings the skill's own components and the DEX roll penalty; the KB penalty
+        // rides the target as one more vetted contribution.
         // 5e has -1 for each 2" (ignoring fractions)
         // 6e has -1 for each 4m or fraction thereof
         const kbPenalty = targetActor.is5e
             ? -Math.floor(knockbackResultTotal / 2)
             : -Math.ceil(knockbackResultTotal / 2);
+
+        const kbContributions = [];
         if (kbPenalty !== 0) {
-            tags.push({
+            kbContributions.push({
                 value: kbPenalty,
                 name: "KB Penalty",
                 title: `KB Penalty -1 per ${targetActor.is5e ? `2"` : `4m or fraction thereof`} of KB`,
             });
-            successValue += kbPenalty;
         }
 
-        await skillRoller.makeSuccessRoll(true, successValue).roll();
+        const skillRoller = breakFallItem.prepareSkillRoll(new HeroRoller(), kbContributions);
 
+        await skillRoller.roll();
+
+        const successValue = skillRoller.getSuccessValue();
         const succeeded = skillRoller.getSuccess();
         const autoSuccess = skillRoller.getAutoSuccess();
         const total = skillRoller.getSuccessTotal();
@@ -2939,7 +2938,7 @@ export async function _onRollBreakfall(event) {
 
         // render card
         const cardData = {
-            tags: tags.map((tag) => {
+            tags: skillRoller.successTags().map((tag) => {
                 return { ...tag, value: tag.value.signedString() };
             }),
             rolls: skillRoller.rawRolls(),

@@ -1,4 +1,5 @@
 import { _startIfIsAContinuingCharge, HeroSystem6eItem } from "../item/item.mjs";
+import { _onRollBreakfall } from "../item/item-attack.mjs";
 import { isActivatedForThisUse_TestingOnly } from "../item/item-requires-roll.mjs";
 import { HeroRoll, HeroRoller } from "../heroRoller/dice.mjs";
 import { activeEffectChangeType, activeEffectChanges } from "../utility/active-effects.mjs";
@@ -839,6 +840,56 @@ export function registerItemActiveEffectSyncTests(quench) {
 
                         await enhancedPerception.delete();
                         await perception.delete();
+                    });
+
+                    it("the knockback recovery roll carries the DEX roll penalty", async function () {
+                        await HeroSystem6eItem.create(
+                            HeroSystem6eItem.itemDataFromXml(BREAKFALL_SKILL_XML, encumberedActor),
+                            { parent: encumberedActor },
+                        );
+
+                        const scene = await createQuenchScene({ quench: this });
+                        const [token] = await scene.createEmbeddedDocuments("Token", [{ actorId: encumberedActor.id }]);
+
+                        const messagesBefore = game.messages.size;
+
+                        // The chat button hands dataset strings; 5e KB total 4 answers -1 per 2".
+                        const button = {
+                            dataset: { targetTokenId: token.uuid, knockbackResultTotal: "4" },
+                            blur: () => {},
+                        };
+
+                        try {
+                            await _onRollBreakfall({
+                                currentTarget: button,
+                                target: { closest: () => ({ dataset: {} }) },
+                            });
+
+                            await waitUntil(() => game.messages.size > messagesBefore, 5000);
+
+                            const card = game.messages.contents[game.messages.size - 1];
+                            const content = card?.content ?? "";
+
+                            // Base Skill 9 + dex 2 - 3 encumbrance - 2 KB penalty.
+                            assert.include(
+                                content,
+                                "(6-) roll",
+                                `the card did not state the penalized target:\n${content}`,
+                            );
+                            assert.include(
+                                content,
+                                "Encumbered 60%",
+                                "the recovery card did not name the encumbrance penalty",
+                            );
+                            assert.include(content, "KB Penalty", "the recovery card dropped the KB penalty row");
+                        } finally {
+                            const leftover = game.messages.contents.slice(messagesBefore);
+
+                            await Promise.all(leftover.map((message) => message.delete()));
+
+                            await token.delete();
+                            await deleteQuenchScenes();
+                        }
                     });
 
                     it("the derived block writes the movement penalty in the actor's own units", function () {
