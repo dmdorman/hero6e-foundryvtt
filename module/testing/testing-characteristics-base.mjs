@@ -341,7 +341,8 @@ export function registerCharacteristicsBaseTests(quench) {
 
                         if (fixture.noStrPenaltyEffects) {
                             it("holds no STR penalty effect", async function () {
-                                characteristicAssertions.assertDoesNotHaveStrPenaltyEffect(actor);
+                                characteristicAssertions.assertDoesNotHaveLowStrengthPenaltyEffect(actor);
+                                characteristicAssertions.assertDoesNotHaveEncumbrancePenaltyEffect(actor);
                             });
                         }
 

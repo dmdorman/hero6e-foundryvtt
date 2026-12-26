@@ -83,7 +83,7 @@ Hooks.on("quenchReady", async (quench) => {
             },
             { register5eCalculatedCombatAndFiguredValuesTests },
             { registerItemActiveEffectSyncTests },
-            { registerAdjustmentCharacteristicsRequiredTests },
+            { registerCharacteristicsRequiredAdjustmentPowersTests },
             { registerAdjustmentPowerFadeMatrixTests },
             { registerAutomatonTests },
             { registerCharacteristicsAiTests },
@@ -117,6 +117,8 @@ Hooks.on("quenchReady", async (quench) => {
             { registerRequiresRollCheckTests },
             { registerStatusEffectsLogicTests },
             { registerUpdatesWithTypeForceReplaceTests },
+            { registerEncumbrancePenaltyTests },
+            { registerBodyMassTests },
             { registerNumericInputTests },
             { registerUploadTests },
             { registerVehicleTests },
@@ -157,6 +159,8 @@ Hooks.on("quenchReady", async (quench) => {
             import("./testing-requires-roll-check.mjs"),
             import("./testing-status-effects.mjs"),
             import("./testing-type-force-replace.mjs"),
+            import("./testing-utility-encumbrance.mjs"),
+            import("./testing-utility-mass.mjs"),
             import("./testing-utility-numeric-input.mjs"),
             import("./testing-upload.mjs"),
             import("./testing-vehicles.mjs"),
@@ -178,13 +182,14 @@ Hooks.on("quenchReady", async (quench) => {
                 register5eCalculatedCombatAndFiguredValuesTests,
                 registerAdjustmentPowerFadeMatrixTests,
                 registerAutomatonTests,
+                registerBodyMassTests,
                 registerCharacteristicsAiTests,
                 registerCharacteristicsAutomatonTests,
                 registerCharacteristicsBaseTests,
                 registerCharacteristicsComputerTests,
                 registerCharacteristicsPcTests,
                 registerCharacteristicsVehicleTests,
-                registerAdjustmentCharacteristicsRequiredTests,
+                registerCharacteristicsRequiredAdjustmentPowersTests,
                 registerCharacteristicsRequiredTests,
                 registerCombatSkillLevelsTests,
                 registerCombatTrackerFixValidationTests,
@@ -194,6 +199,7 @@ Hooks.on("quenchReady", async (quench) => {
                 registerDefenseTests,
                 registerDiceTests,
                 registerDropTests,
+                registerEncumbrancePenaltyTests,
                 registerEndToEndCombatExecutionTests,
                 registerEverythingCharacterTests,
                 registerFullCharacterTests,
@@ -231,8 +237,34 @@ Hooks.on("quenchReady", async (quench) => {
      * @param {QuenchSuiteRegistrar[]} testSuiteRegistrars One registration function per suite, in run order.
      */
     function registerTestSuites(quench, testSuiteRegistrars) {
+        // Quench keeps the registered batches in `_testBatches`; its `batches` property stays empty.
+        const keysBeforeThisSystem = new Set([...quench._testBatches].map((batch) => batch.key));
+
         for (const registerTestSuite of testSuiteRegistrars) {
             registerTestSuite(quench);
+        }
+
+        const shownNames = [...quench._testBatches]
+            .filter((batch) => !keysBeforeThisSystem.has(batch.key))
+            .map((batch) => batch.displayName);
+
+        if (shownNames.length !== testSuiteRegistrars.length) {
+            throw new Error(
+                `The registrars promised ${testSuiteRegistrars.length} batches and Quench holds ` +
+                    `${shownNames.length}. One registrar registered nothing.`,
+            );
+        }
+
+        // Global setup and teardown stay pinned to the ends. The suites between them must read alphabetical.
+        const middleNames = shownNames.slice(1, -1);
+        const sortedNames = [...middleNames].sort((a, b) => a.localeCompare(b));
+        const brokenPosition = middleNames.findIndex((name, position) => name !== sortedNames[position]);
+
+        if (brokenPosition !== -1) {
+            throw new Error(
+                `Test suite display order broke at position ${brokenPosition + 2}: "${middleNames[brokenPosition]}" ` +
+                    `belongs where "${sortedNames[brokenPosition]}" is. Quench lists batches in registration order.`,
+            );
         }
     }
 

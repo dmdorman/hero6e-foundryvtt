@@ -8,14 +8,68 @@ import { defaultEditionIs5e, squelch } from "./util.mjs";
  * Imperial factors follow the 1959 international yard and pound agreement.
  *
  * Keep every conversion factor in this file, at its exact defined value. Derive a factor that has no
- * literal of its own. A rounded factor hands its error to everything derived from it.
+ * literal of its own. A rounded factor hands its error to everything derived from it. The one
+ * exception is `heroDesignerKgPerLb`, which is kept rounded because it reproduces another program's
+ * stored data rather than converting it.
  */
 
 export const kgPerLb = 0.45359237;
 
+/**
+ * Hero Designer's own kilograms-per-pound constant, rounded to seven decimals.
+ *
+ * Hero Designer enters weight in whole kilograms, stores it in pounds, and converts with this rounded
+ * constant instead of the exact `kgPerLb`. Its exports therefore sit on a lattice of whole kilograms
+ * times this constant, 6.6e-8 apart relative from the exact lattice. Reading those pounds with the
+ * exact factor loses the intended kilogram at the 8th significant digit: an exported 100 kg answers
+ * 99.99999338613256 kg, and a size-3 vehicle note prints 799.999947089 kg.
+ */
+const heroDesignerKgPerLb = 0.4535924;
+
+/**
+ * Relative distance from a whole kilogram within which stored pounds count as Hero Designer pounds.
+ *
+ * Hero Designer's own output wobbles 1 or 2 ulps between versions, which is 2.4e-16 relative at
+ * worst across every whole kilogram from 1 to 10,000,000. A sheet-entered kilogram value that is not
+ * whole sits at least 6.6e-8 away from the Hero Designer lattice. This tolerance sits between those
+ * edges with eight orders of magnitude of clearance on each side.
+ */
+const heroDesignerLatticeTolerance = 1e-12;
+
 export const cmPerInch = 2.54;
 
+/**
+ * True when stored pounds came from a whole kilogram through Hero Designer's rounded constant.
+ *
+ * @param {number} weightInLbs Weight in stored pounds.
+ *
+ * @returns {boolean} True when reading with `heroDesignerKgPerLb` recovers a whole kilogram.
+ */
+function isHeroDesignerPounds(weightInLbs) {
+    const kilograms = weightInLbs * heroDesignerKgPerLb;
+
+    return Math.abs(kilograms - Math.round(kilograms)) <= heroDesignerLatticeTolerance * kilograms;
+}
+
+/**
+ * Kilograms for stored pounds.
+ *
+ * Stored pounds arrive from two sources that disagree on the conversion constant. Hero Designer
+ * exports land on its whole-kilogram lattice (see `heroDesignerKgPerLb`), so they are read back with
+ * its own constant and rounded to the whole kilogram the exporter intended. The round answers the
+ * intended kilogram exactly for every whole kilogram from 1 to 10,000,000. Everything else —
+ * sheet-entered kilograms, hand-entered pounds, created defaults — converts with the exact factor
+ * and keeps its binary noise for `trimFloatNoise` at display.
+ *
+ * @param {number} weightInLbs Weight in stored pounds.
+ *
+ * @returns {number} The mass in kilograms.
+ */
 export function convertLbsToKg(weightInLbs) {
+    if (isHeroDesignerPounds(weightInLbs)) {
+        return Math.round(weightInLbs * heroDesignerKgPerLb);
+    }
+
     return weightInLbs * kgPerLb;
 }
 

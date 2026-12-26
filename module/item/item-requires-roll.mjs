@@ -844,20 +844,25 @@ async function isActivatedForThisUseInternal(item, rollClass, options) {
         } else if (activationRoll.type === RSR_ROLL_TYPE.CHARACTERISTIC_ROLL) {
             const charKey = activationRoll.characteristicKey.toLowerCase();
             const characteristic = actor.getCharacteristic(charKey);
-            const baseRequiredRoll = characteristic.roll;
             const apPenalty = calculateRollApPenalty(item, rar);
             const divisor = findRollDivisor(rar);
 
-            // PH: FIXME: what about additional skill levels used to influence the activation roll?
-            // PH: FIXME: not including penalties in an obvious way ... should also include the tags for them
-            roller
-                .makeSuccessRoll(true, baseRequiredRoll, `Base ${charKey} roll`)
-                .addDice(3)
-                .addNumber(
-                    apPenalty,
-                    `AP penalty`,
-                    `${item.activePoints} AP / ${divisor} -> ${apPenalty.signedString()}`,
-                );
+            // The getter already moved the target. Undo that move so the formula can show each penalty: a
+            // difficulty penalty rides the dice side as an addition, the way the AP penalty does, so
+            // 3d6 + 3 <= 11 is the same test as 3d6 <= 8. Each contributing effect gets its own term.
+            const penaltyTags = charKey === "dex" ? actor.rollPenaltyTags("system.penalties.dexRoll") : [];
+            const totalPenalty = penaltyTags.reduce((total, tag) => total + tag.value, 0);
+            const baseRequiredRoll = characteristic.roll - totalPenalty;
+
+            roller.makeSuccessRoll(true, baseRequiredRoll, `Base ${charKey} roll`).addDice(3);
+
+            penaltyTags.forEach((tag) => roller.addNumber(-tag.value, tag.name, tag.title));
+
+            roller.addNumber(
+                apPenalty,
+                `AP penalty`,
+                `${item.activePoints} AP / ${divisor} -> ${apPenalty.signedString()}`,
+            );
 
             const { succeeded: succeed, flavor: updatedFlavor } = await doSuccessRoll(
                 actor,
@@ -869,18 +874,16 @@ async function isActivatedForThisUseInternal(item, rollClass, options) {
         } else if (activationRoll.type === RSR_ROLL_TYPE.ITEM_ROLL) {
             // At this point there should be only 1 requiredSkills entry
             const skill = activationRoll.requiredSkills[0].activeItems[0]; // PH: FIXME: Kludge. How do we best handle multiple powers of the same type?
-            const baseRequiredRoll = parseInt(skill.system.roll);
             const apPenalty = calculateRollApPenalty(item, rar);
             const divisor = findRollDivisor(rar);
 
             // PH: FIXME: what about additional skill levels used to influence the activation roll? Can they apply to this?
-            roller
-                .makeSuccessRoll(true, baseRequiredRoll, `Base ${skill.name} roll`)
-                .addDice(3)
-                .addNumber(
-                    apPenalty,
+            skill
+                .prepareSkillRoll(roller)
+                .addSuccessNumber(
+                    -apPenalty,
                     `AP Penalty`,
-                    `${item.activePoints} AP / ${divisor} -> ${apPenalty.signedString()}`,
+                    `${item.activePoints} AP / ${divisor} -> ${(-apPenalty).signedString()}`,
                 );
 
             const { succeeded: succeed, flavor: updatedFlavor } = await doSuccessRoll(

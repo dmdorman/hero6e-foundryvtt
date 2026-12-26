@@ -1,3 +1,4 @@
+import { HeroSystem6eItem } from "../item/item.mjs";
 import { getAndSetGameSetting, SETTINGS_GROUPS } from "../settings/settings-helpers.mjs";
 import { messagesSince, setQuenchTimeout, snapshotMessages, waitUntil } from "./quench-helper.mjs";
 import { runInitiativeContest_TestingOnly } from "../combatTracker-single.mjs";
@@ -43,7 +44,6 @@ function makeHarness({ actorDocuments, combatDocuments }) {
             // recalculation would rewrite the seeded SPD as 1 + DEX/10 on every prepareData
             { is5e: extra.is5e ?? false },
         );
-        actor.prepareData();
         // A drift between the seeded purchase and the figured formula would silently
         // skew every phase expectation downstream; fail loudly at the source instead
         if (extra.is5e === true && getCharacteristicMaxFromActor(actor, "SPD") !== spd) {
@@ -203,11 +203,6 @@ export function registerSpeedChartCombatValidationTests(quench) {
 
                     await testCombatDocument.createEmbeddedDocuments("Combatant", combatantData);
 
-                    testCombatDocument.combatants.forEach((c) => {
-                        c.actor?.prepareData();
-                        c.prepareData();
-                    });
-
                     // Begin the encounter state machine sequence
                     await testCombatDocument.startCombat();
 
@@ -343,11 +338,6 @@ export function registerSpeedChartCombatValidationTests(quench) {
 
                     await testCombatDocument.createEmbeddedDocuments("Combatant", combatantData);
 
-                    testCombatDocument.combatants.forEach((c) => {
-                        c.actor?.prepareData();
-                        c.prepareData();
-                    });
-
                     await testCombatDocument.startCombat();
 
                     // ─── STEP 1: INITIAL SEGMENT 12 RECONNAISSANCE ───
@@ -420,11 +410,6 @@ export function registerSpeedChartCombatValidationTests(quench) {
                     const combatantData = resetRoster.map((actor) => ({ actorId: actor.id }));
 
                     await testCombatDocument.createEmbeddedDocuments("Combatant", combatantData);
-
-                    testCombatDocument.combatants.forEach((c) => {
-                        c.actor?.prepareData();
-                        c.prepareData();
-                    });
 
                     // 🏁 INITIALIZATION: Combat transitions out of unstarted state into Round 1 Segment 12
                     await testCombatDocument.startCombat();
@@ -2064,14 +2049,19 @@ export function registerCombatTrackerFixValidationTests(quench) {
                         const live = combat.getInitiativePriority(c, 12, { queryAbs: startAbs });
                         expect(c.initiative, `${c.name} persisted initiative matches live scoring`).to.equal(live);
                     }
-                    const leader = [...combat.combatants].sort(
-                        (x, y) =>
-                            combat.getInitiativePriority(y, 12, { queryAbs: startAbs }) -
-                            combat.getInitiativePriority(x, 12, { queryAbs: startAbs }),
-                    )[0];
-                    expect(active.id, "pointer sits on the tie-roll leader").to.equal(leader.id);
+
+                    // The tie rolls can themselves tie, and then both combatants lead and
+                    // either may hold the pointer. The invariant is that the pointer sits on
+                    // a top-priority combatant, not on one particular id.
+                    const topPriority = Math.max(
+                        ...combat.combatants.map((c) => combat.getInitiativePriority(c, 12, { queryAbs: startAbs })),
+                    );
+                    expect(
+                        combat.getInitiativePriority(active, 12, { queryAbs: startAbs }),
+                        "pointer sits on a tie-roll leader",
+                    ).to.equal(topPriority);
                     expect(combat.getFlag(game.system.id, "actingPriority"), "threshold matches the leader").to.equal(
-                        combat.getInitiativePriority(leader, 12, { queryAbs: startAbs }),
+                        topPriority,
                     );
                 });
 
@@ -2381,6 +2371,7 @@ export function registerCombatTrackerFixValidationTests(quench) {
                                     key: "system.characteristics.dex.max",
                                     value: "-10",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         },
@@ -2423,6 +2414,7 @@ export function registerCombatTrackerFixValidationTests(quench) {
                                     key: "system.characteristics.spd.max",
                                     value: "-1",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         },
@@ -3099,9 +3091,11 @@ export function registerCombatTrackerFixValidationTests(quench) {
 
                 it("Should offer Breakfall from prone only when the Phase is not spent recovering (#4682)", async function () {
                     const tumbler = await makeActor("_Quench Breakfall", { dex: 10, spd: 2 });
-                    await tumbler.createEmbeddedDocuments("Item", [
-                        { name: "Breakfall", type: "skill", system: { XMLID: "BREAKFALL", active: true } },
-                    ]);
+                    const breakfallXml = `<SKILL XMLID="BREAKFALL" ID="1709161478362" BASECOST="3.0" LEVELS="0" ALIAS="Breakfall" POSITION="5" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="" CHARACTERISTIC="DEX" FAMILIARITY="No" PROFICIENCY="No" LEVELSONLY="No"></SKILL>`;
+
+                    await HeroSystem6eItem.create(HeroSystem6eItem.itemDataFromXml(breakfallXml, tumbler), {
+                        parent: tumbler,
+                    });
                     await tumbler.toggleStatusEffect("prone", { active: true });
                     const combat = await makeCombat([tumbler]);
                     await combat.startCombat();
@@ -3139,6 +3133,101 @@ export function registerCombatTrackerFixValidationTests(quench) {
                         cards.some((m) => m.content.includes("roll-breakfall")),
                         "no Breakfall while KO'd",
                     ).to.be.false;
+                });
+
+                describe("Encumbered END upkeep", function () {
+                    let savedAutomation;
+                    let porter;
+
+                    before(async function () {
+                        // Post-Segment 12 Recoveries restore END, and every Turn boundary crosses them. Pin them
+                        // off so the only movement in END is the charge under test.
+                        savedAutomation = await getAndSetGameSetting("automation", "none");
+
+                        porter = await makeActor("_Quench Encumbered Porter", {
+                            extra: {
+                                characteristics: {
+                                    dex: { value: 10, max: 10 },
+                                    spd: { value: 2, max: 2 },
+                                    str: { value: 10, max: 10 },
+                                    end: { value: 20, max: 20 },
+                                },
+                            },
+                        });
+
+                        // 220 lb is 99.8 kg against the 100 kg a 6e STR 10 lifts, so the load sits in the 90
+                        // percent band: DCV -5, movement -16 m, and 4 END on each of the actor's Turns.
+                        const loadXml = `
+                            <EQUIPMENT>
+                                <POWER XMLID="EGOATTACK" ID="1709342586862" BASECOST="0.0" LEVELS="1"
+                                    ALIAS="Portage" POSITION="17" MULTIPLIER="1.0" GRAPHIC="Burst"
+                                    COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes"
+                                    INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="Portage Crate" USESTANDARDEFFECT="No"
+                                    QUANTITY="1" AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes" PRICE="0.0"
+                                    WEIGHT="220" CARRIED="Yes"/>
+                            </EQUIPMENT>
+                        `;
+                        await HeroSystem6eItem.create(HeroSystem6eItem.itemDataFromXml(loadXml, porter), {
+                            parent: porter,
+                        });
+
+                        // Two levels bought against encumbrance offset the DCV penalty only. Rebuilding END from
+                        // the stored DCV would answer 2 here, so this purchase separates the band's 4 from a
+                        // rebuilt figure.
+                        await HeroSystem6eItem.create(
+                            {
+                                name: "Encumbrance Offset",
+                                type: "skill",
+                                system: { XMLID: "PENALTY_SKILL_LEVELS", LEVELS: 2, OPTION_ALIAS: "Encumbrance" },
+                            },
+                            { parent: porter },
+                        );
+                    });
+
+                    after(async function () {
+                        await game.settings.set(game.system.id, "automation", savedAutomation);
+                    });
+
+                    it("Should spend the encumbered END cost once per Turn, not once per Phase", async function () {
+                        const [encumbered] = porter.getEncumbrancePenaltyEffects();
+                        const endCostPerTurn = encumbered.flags[game.system.id].endCostPerTurn;
+
+                        expect(endCostPerTurn, "the 90 percent band costs 4 END").to.equal(4);
+
+                        const combat = await makeCombat([porter]);
+                        const combatant = combatantFor(combat, porter);
+
+                        const stamp = () => combatant.getFlag(game.system.id, "encumbranceEndChargedTurn") ?? null;
+                        const endAtStart = porter.getCharacteristic("end").value;
+                        const endSpent = () => endAtStart - porter.getCharacteristic("end").value;
+
+                        // SPD 2 Phases on Segments 6 and 12, and Start Combat opens on Segment 12. So Turn 1
+                        // offers one Phase, and the nextTurn after it opens Turn 2 at Segment 6.
+                        await combat.startCombat();
+                        await combat.settleMaintenance();
+
+                        expect(combat.round, "precondition: Turn 1").to.equal(1);
+                        expect(combat.segment, "precondition: the Turn's first Phase").to.equal(12);
+                        expect(endSpent(), "the first Phase of a Turn spends the band's END").to.equal(4);
+                        expect(stamp(), "the Turn that paid is stamped").to.equal(1);
+
+                        await combat.nextTurn();
+                        await combat.settleMaintenance();
+
+                        expect(combat.round, "precondition: Turn 2 opened").to.equal(2);
+                        expect(combat.segment, "precondition: Turn 2 opened on its first Phase").to.equal(6);
+                        expect(endSpent(), "a new Turn spends the band's END again").to.equal(8);
+                        expect(stamp(), "the stamp moved to the new Turn").to.equal(2);
+
+                        // The discriminator: this advance stays inside Turn 2, so a Phase start alone owes nothing.
+                        await combat.nextTurn();
+                        await combat.settleMaintenance();
+
+                        expect(combat.round, "precondition: still Turn 2").to.equal(2);
+                        expect(combat.segment, "precondition: Turn 2's second Phase").to.equal(12);
+                        expect(endSpent(), "the second Phase of one Turn spends no END").to.equal(8);
+                        expect(stamp(), "the stamp holds the Turn that paid").to.equal(2);
+                    });
                 });
 
                 it("Should carry an actor rename to its prototype and matching scene tokens (#4687)", async function () {

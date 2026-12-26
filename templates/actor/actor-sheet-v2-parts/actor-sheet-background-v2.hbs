@@ -16,7 +16,7 @@
         {{!-- Stored inches. The declared step rounds the drawn value; storage keeps full precision. --}}
         {{numberInput (heightInDisplayUnits actor.system.CHARACTER.CHARACTER_INFO.HEIGHT)
             name="system.CHARACTER.CHARACTER_INFO.HEIGHT" id=(concat rootId "-system.CHARACTER.CHARACTER_INFO.HEIGHT")
-            step=0.01 min=0}}
+            step=0.01 dataset=(object minExclusive="0")}}
     </div>
 
     <div class="form-group">
@@ -24,7 +24,7 @@
         {{!-- Stored pounds. The declared step rounds the drawn value; storage keeps full precision. --}}
         {{numberInput (weightInDisplayUnits actor.system.CHARACTER.CHARACTER_INFO.WEIGHT)
             name="system.CHARACTER.CHARACTER_INFO.WEIGHT" id=(concat rootId "-system.CHARACTER.CHARACTER_INFO.WEIGHT")
-            step=0.01 min=0}}
+            step=0.01 dataset=(object minExclusive="0")}}
     </div>
 
     <div class="form-group">

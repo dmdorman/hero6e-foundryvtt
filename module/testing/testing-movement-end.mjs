@@ -197,10 +197,16 @@ export function registerMovementEndTests(quench) {
                             name: "Runner 5e",
                             actorType: "pc",
                         });
-                        [token6e, token5e] = await quenchScene.createEmbeddedDocuments("Token", [
+                        // createEmbeddedDocuments returns documents in collection order, not creation order. Match on
+                        // name so each token is the token its test expects.
+                        const createdTokens = await quenchScene.createEmbeddedDocuments("Token", [
                             { name: actor6e.name, actorId: actor6e.id, actorLink: true, x: 0, y: 0 },
                             { name: actor5e.name, actorId: actor5e.id, actorLink: true, x: 200, y: 0 },
                         ]);
+
+                        token6e = createdTokens.find((token) => token.name === actor6e.name);
+
+                        token5e = createdTokens.find((token) => token.name === actor5e.name);
                     });
 
                     after(async function () {

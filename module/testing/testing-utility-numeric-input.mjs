@@ -1,3 +1,4 @@
+import { HeroSystem6eItem } from "../item/item.mjs";
 import { createQuenchActor, deleteQuenchActor, findLabelPairingFaults } from "./quench-helper.mjs";
 import { ItemModifierApplicationV2 } from "../applications/item/item-modifier-application.mjs";
 import { describeNumericSchema, rejectNumericInput } from "../applications/api/numeric-rejection.mjs";
@@ -48,37 +49,78 @@ export function registerNumericInputTests(quench) {
                     it("reads step 1 with no min as integers with no bounds", function () {
                         const input = makeInput({ step: 1 });
 
-                        expect(readNumericSchema(input)).to.deep.equal({ decimals: 0, min: null, max: null });
+                        expect(readNumericSchema(input)).to.deep.equal({
+                            decimals: 0,
+                            min: null,
+                            minExclusive: null,
+                            max: null,
+                        });
                     });
 
                     it("reads step 1 with min 0 as whole numbers floored at 0", function () {
                         const input = makeInput({ step: 1, min: 0 });
 
-                        expect(readNumericSchema(input)).to.deep.equal({ decimals: 0, min: 0, max: null });
+                        expect(readNumericSchema(input)).to.deep.equal({
+                            decimals: 0,
+                            min: 0,
+                            minExclusive: null,
+                            max: null,
+                        });
                     });
 
                     it("reads step 0.1 with no min as one decimal place with no bounds", function () {
                         const input = makeInput({ step: "0.1" });
 
-                        expect(readNumericSchema(input)).to.deep.equal({ decimals: 1, min: null, max: null });
+                        expect(readNumericSchema(input)).to.deep.equal({
+                            decimals: 1,
+                            min: null,
+                            minExclusive: null,
+                            max: null,
+                        });
                     });
 
                     it("reads step 0.1 with min 0 as one decimal place floored at 0", function () {
                         const input = makeInput({ step: "0.1", min: "0" });
 
-                        expect(readNumericSchema(input)).to.deep.equal({ decimals: 1, min: 0, max: null });
+                        expect(readNumericSchema(input)).to.deep.equal({
+                            decimals: 1,
+                            min: 0,
+                            minExclusive: null,
+                            max: null,
+                        });
                     });
 
                     it("reads step 0.01 with no min as two decimal places with no bounds", function () {
                         const input = makeInput({ step: "0.01" });
 
-                        expect(readNumericSchema(input)).to.deep.equal({ decimals: 2, min: null, max: null });
+                        expect(readNumericSchema(input)).to.deep.equal({
+                            decimals: 2,
+                            min: null,
+                            minExclusive: null,
+                            max: null,
+                        });
                     });
 
                     it("reads step 0.01 with min 0 and max 250 as a bounded decimal", function () {
                         const input = makeInput({ step: "0.01", min: "0", max: "250" });
 
-                        expect(readNumericSchema(input)).to.deep.equal({ decimals: 2, min: 0, max: 250 });
+                        expect(readNumericSchema(input)).to.deep.equal({
+                            decimals: 2,
+                            min: 0,
+                            minExclusive: null,
+                            max: 250,
+                        });
+                    });
+
+                    it("reads step 0.01 with data-min-exclusive 0 as two decimal places above 0", function () {
+                        const input = makeInput({ step: "0.01", "data-min-exclusive": "0" });
+
+                        expect(readNumericSchema(input)).to.deep.equal({
+                            decimals: 2,
+                            min: null,
+                            minExclusive: 0,
+                            max: null,
+                        });
                     });
 
                     it("throws when the markup declares no step", function () {
@@ -120,6 +162,22 @@ export function registerNumericInputTests(quench) {
                         expect(() => readNumericSchema(makeInput({ step: 1, max: "abc" }))).to.throw(
                             InputElementNumberSchemaError,
                             "max",
+                        );
+                    });
+
+                    it("throws when data-min-exclusive is not a number", function () {
+                        expect(() => readNumericSchema(makeInput({ step: 1, "data-min-exclusive": "abc" }))).to.throw(
+                            InputElementNumberSchemaError,
+                            "data-min-exclusive",
+                        );
+                    });
+
+                    it("throws when max sits at data-min-exclusive", function () {
+                        const input = makeInput({ step: "0.01", "data-min-exclusive": "0", max: "0" });
+
+                        expect(() => readNumericSchema(input)).to.throw(
+                            InputElementNumberSchemaError,
+                            "data-min-exclusive",
                         );
                     });
 
@@ -507,6 +565,18 @@ export function registerNumericInputTests(quench) {
                         expect(withinDeclaredBounds(-5, contract)).to.equal(false);
                     });
 
+                    it("puts 0 outside an exclusive floor of 0", function () {
+                        const contract = readNumericSchema(makeInput({ step: "0.01", "data-min-exclusive": "0" }));
+
+                        expect(withinDeclaredBounds(0, contract)).to.equal(false);
+                    });
+
+                    it("puts 0.01 inside an exclusive floor of 0", function () {
+                        const contract = readNumericSchema(makeInput({ step: "0.01", "data-min-exclusive": "0" }));
+
+                        expect(withinDeclaredBounds(0.01, contract)).to.equal(true);
+                    });
+
                     it("puts -5 inside a range from -5 to -3", function () {
                         const contract = readNumericSchema(makeInput({ step: 1, min: -5, max: -3 }));
 
@@ -565,6 +635,12 @@ export function registerNumericInputTests(quench) {
                         const contract = readNumericSchema(makeInput({ step: 1, min: 0 }));
 
                         expect(describeNumericSchema(contract)).to.contain("at least 0");
+                    });
+
+                    it("states greater than 0 for an exclusive floor of 0", function () {
+                        const contract = readNumericSchema(makeInput({ step: "0.01", "data-min-exclusive": "0" }));
+
+                        expect(describeNumericSchema(contract)).to.contain("greater than 0");
                     });
 
                     it("states at most 10 for a ceiling of 10", function () {
@@ -769,7 +845,7 @@ export function registerNumericInputTests(quench) {
                         });
                     }
 
-                    it("floors HEIGHT at 0, so a minus lands outside", async function () {
+                    it("floors HEIGHT above zero, so a minus and a zero land outside", async function () {
                         const actor = await createQuenchActor({
                             quench: this,
                             actorType: "pc",
@@ -783,14 +859,17 @@ export function registerNumericInputTests(quench) {
                         );
                         const contract = readNumericSchema(input);
 
-                        expect(contract.min).to.equal(0);
+                        expect(input.getAttribute("data-min-exclusive")).to.equal("0");
+                        expect(contract.minExclusive).to.equal(0);
                         expect(contract.decimals).to.equal(2);
                         expect(withinDeclaredBounds(-1, contract)).to.equal(false);
+                        expect(withinDeclaredBounds(0, contract)).to.equal(false);
+                        expect(withinDeclaredBounds(0.01, contract)).to.equal(true);
 
                         await deleteQuenchActor({ quench: this, actor });
                     });
 
-                    it("floors WEIGHT at 0, so a minus lands outside", async function () {
+                    it("floors WEIGHT above zero, so a minus and a zero land outside", async function () {
                         const actor = await createQuenchActor({
                             quench: this,
                             actorType: "pc",
@@ -804,9 +883,12 @@ export function registerNumericInputTests(quench) {
                         );
                         const contract = readNumericSchema(input);
 
-                        expect(contract.min).to.equal(0);
+                        expect(input.getAttribute("data-min-exclusive")).to.equal("0");
+                        expect(contract.minExclusive).to.equal(0);
                         expect(contract.decimals).to.equal(2);
                         expect(withinDeclaredBounds(-1, contract)).to.equal(false);
+                        expect(withinDeclaredBounds(0, contract)).to.equal(false);
+                        expect(withinDeclaredBounds(0.01, contract)).to.equal(true);
 
                         await deleteQuenchActor({ quench: this, actor });
                     });
@@ -1491,8 +1573,7 @@ export function registerNumericInputTests(quench) {
 
                 describe("martial art range offset", async function () {
                     /**
-                     * Create an actor and one martial art, so the sheet draws the RANGE cell. An item needs an
-                     * XMLID, and GENERIC_OBJECT is the one Hero Designer writes for a hand-built maneuver.
+                     * Create an actor and one martial art, so the sheet draws the RANGE cell.
                      *
                      * @param {object} test Mocha test context. The fixture helpers name the actor from it.
                      * @param {number} range Stored range offset for the martial art.
@@ -1506,13 +1587,13 @@ export function registerNumericInputTests(quench) {
                             is5e: false,
                             actorType: "pc",
                         });
-                        const [item] = await actor.createEmbeddedDocuments("Item", [
-                            {
-                                name: "Contract Maneuver",
-                                type: "martialart",
-                                system: { XMLID: "GENERIC_OBJECT", RANGE: range },
-                            },
-                        ]);
+
+                        const basicShotXml = `<MANEUVER XMLID="MANEUVER" ID="1790379796012" BASECOST="4.0" LEVELS="0" ALIAS="Basic Shot" POSITION="43" MULTIPLIER="1.0" GRAPHIC="Burst" COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes" INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="Contract Maneuver" CATEGORY="Ranged" DISPLAY="Basic Shot" OCV="+0" DCV="+0" DC="2" PHASE="1/2" EFFECT="Strike, [WEAPONDC]" ADDSTR="No" ACTIVECOST="16" DAMAGETYPE="0" MAXSTR="0" STRMULT="1" USEWEAPON="No" RANGE="${range}"><NOTES /></MANEUVER>`;
+
+                        const item = await HeroSystem6eItem.create(
+                            HeroSystem6eItem.itemDataFromXml(basicShotXml, actor),
+                            { parent: actor },
+                        );
 
                         await item.sheet.render({ force: true });
 

@@ -202,11 +202,13 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                             key: "system.characteristics.str.max",
                                             value: "10",
                                             type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                            priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                         },
                                         {
                                             key: "system.characteristics.dex.max",
                                             value: "10",
                                             type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                            priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                         },
                                     ],
                                 },
@@ -297,11 +299,13 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                             key: "system.characteristics.str.max",
                                             value: "-40",
                                             type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                            priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                         },
                                         {
                                             key: "system.characteristics.dex.max",
                                             value: "-30",
                                             type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                            priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                         },
                                     ],
                                 },
@@ -359,6 +363,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                     key: "system.characteristics.dex.max",
                                     value: "10",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         });
@@ -384,11 +389,13 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                     key: "system.characteristics.dex.max",
                                     value: "10",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                                 {
                                     key: "system.characteristics.dcv.max",
                                     value: "-8",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         });
@@ -428,6 +435,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                     key: "system.characteristics.str.max",
                                     value: "20",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         });
@@ -451,6 +459,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                     key: "system.characteristics.str.max",
                                     value: "20",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         });
@@ -492,6 +501,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                     key: "system.characteristics.dex.max",
                                     value: "10",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         });
@@ -570,11 +580,13 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                     key: "system.characteristics.str.max",
                                     value: "-40",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                                 {
                                     key: "system.characteristics.dex.max",
                                     value: "-30",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         });
@@ -609,11 +621,13 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                     key: "system.characteristics.dex.max",
                                     value: "-30",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                                 {
                                     key: "system.characteristics.str.max",
                                     value: "-40",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         });
@@ -626,11 +640,13 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                     key: "system.characteristics.dex.max",
                                     value: "10",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                                 {
                                     key: "system.characteristics.str.max",
                                     value: "20",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         });
@@ -685,6 +701,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                     key: "system.characteristics.dex.max",
                                     value: "10",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         });
@@ -720,6 +737,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                     key: "system.characteristics.str.max",
                                     value: "20",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         });
@@ -777,16 +795,19 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                     key: "system.characteristics.pd.max",
                                     value: "5",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                                 {
                                     key: "system.characteristics.ed.max",
                                     value: "5",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                                 {
                                     key: "system.characteristics.dcv.max",
                                     value: "-8",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         });
@@ -811,6 +832,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                         key: "system.characteristics.dcv.max",
                                         value: 0.5,
                                         type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
+                                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
                                     },
                                 ],
                             },
@@ -822,6 +844,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                         key: "system.characteristics.dcv.max",
                                         value: 0.5,
                                         type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
+                                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
                                     },
                                 ],
                             },
@@ -851,16 +874,19 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                         key: "system.characteristics.str.max",
                                         value: "-40",
                                         type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                     },
                                     {
                                         key: "system.characteristics.con.max",
                                         value: "-40",
                                         type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                     },
                                     {
                                         key: "system.characteristics.dex.max",
                                         value: "-30",
                                         type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                     },
                                 ],
                             },
@@ -889,6 +915,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                     key: "system.characteristics.ego.max",
                                     value: "10",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         });
@@ -908,6 +935,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                     key: "system.characteristics.ego.max",
                                     value: "-30",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         });
@@ -939,6 +967,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                     key: "system.characteristics.str.max",
                                     value: "8",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         });
@@ -962,6 +991,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                     key: "system.characteristics.str.max",
                                     value: "-40",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         });
@@ -997,6 +1027,7 @@ export function register5eCalculatedCombatAndFiguredValuesTests(quench) {
                                     key: "system.characteristics.str.max",
                                     value: "8",
                                     type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
                                 },
                             ],
                         });

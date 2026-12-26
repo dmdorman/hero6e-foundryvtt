@@ -16,8 +16,21 @@ import {
     removeRedundantHalvingChanges,
 } from "../utility/active-effects.mjs";
 import { Attack, actionToJSON } from "../utility/attack.mjs";
+import {
+    DEFAULT_VEHICLE_HEIGHT_CM,
+    DERIVED_HEIGHT_TYPES,
+    NO_HEIGHT_TYPES,
+    NO_WEIGHT_TYPES,
+    vehicleBounds,
+} from "../utility/actor-measurements.mjs";
 import { HeroObjectCacheMixin } from "../utility/cache.mjs";
 import { characteristicValueToDiceParts } from "../utility/damage.mjs";
+import {
+    encumbranceChangeRow,
+    encumbranceOffsetLevels,
+    encumbrancePenaltyBandForPercent,
+    encumbrancePercentCarried,
+} from "../utility/encumbrance.mjs";
 import {
     changedMovementCharacteristic,
     isMovementPropagationOwner,
@@ -25,7 +38,13 @@ import {
 } from "../utility/movement.mjs";
 import { clamp, roundFavorPlayerAwayFromZero, roundFavorPlayerTowardsZero } from "../utility/round.mjs";
 import { doSuccessRoll, generateSuccessChatCard } from "../utility/success-card.mjs";
-import { convertMetersToSystemUnits, kgPerKiloton, kgPerTon } from "../utility/units.mjs";
+import {
+    convertCmToInches,
+    convertLbsToKg,
+    convertMetersToSystemUnits,
+    kgPerKiloton,
+    kgPerTon,
+} from "../utility/units.mjs";
 import {
     base64ToUtf8,
     defaultEditionIs5e,
@@ -34,6 +53,7 @@ import {
     getCharacteristicInfoArrayForActor,
     squelch,
     tokenEducatedGuess,
+    trimFloatNoise,
     whisperUserTargetsForActor,
 } from "../utility/util.mjs";
 import { HeroSystem6eActorActiveEffects } from "./actor-active-effects.mjs";
@@ -41,6 +61,21 @@ import { uploadActorFromXml } from "./actor-upload.mjs";
 
 const { renderTemplate } = foundry.applications.handlebars;
 const { Actor } = foundry.documents;
+
+/**
+ * Movement modes the encumbrance penalty reduces.
+ *
+ * @type {ReadonlyArray<string>}
+ */
+const ENCUMBERED_MOVEMENT_KEYS = Object.freeze([
+    "running",
+    "swimming",
+    "leaping",
+    "flight",
+    "swinging",
+    "teleportation",
+    "tunneling",
+]);
 
 /**
  * Extend the base Actor entity by defining a custom roll data structure which is ideal for the Simple system.
@@ -102,6 +137,8 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         // characteristic values are preserved for drag/drop and imported actors.
         this._preparePreCreateCharacteristics(data, actorChanges);
 
+        this._preparePreCreateBodyMeasurements(data, actorChanges);
+
         // Fold the generated setup + characteristic objects into the transient document source.
         this.updateSource(actorChanges);
 
@@ -118,6 +155,44 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
         // For debugging purposes
         window.actor = this;
+    }
+
+    /**
+     * Writes the body fields the actor type's rule fixes, and clears the fields a type stores nothing
+     * in. Weight and height that a type stores freely arrive from the schema initial or the incoming
+     * data; every derived figure answers at prepare.
+     *
+     * @param {object} data - Raw incoming creation data payload object.
+     * @param {object} actorChanges - The pending source mutation payload.
+     */
+    _preparePreCreateBodyMeasurements(data, actorChanges) {
+        const storesNoWeight = NO_WEIGHT_TYPES.has(this.type);
+
+        const storesNoHeight = NO_HEIGHT_TYPES.has(this.type) || DERIVED_HEIGHT_TYPES.has(this.type);
+
+        // A vehicle's height base is the Vehicle Size table's 1 m at SIZE 0. The stored field carries
+        // that base, and its 100 kg mass base arrives from the schema initial or the export.
+        const storesRuleHeightBase = this.type === "vehicle";
+
+        if (!storesNoWeight && !storesNoHeight && !storesRuleHeightBase) {
+            return;
+        }
+
+        actorChanges.system ??= {};
+        actorChanges.system.CHARACTER ??= {};
+        actorChanges.system.CHARACTER.CHARACTER_INFO ??= {};
+
+        if (storesNoWeight) {
+            actorChanges.system.CHARACTER.CHARACTER_INFO.WEIGHT = null;
+        }
+
+        if (storesNoHeight) {
+            actorChanges.system.CHARACTER.CHARACTER_INFO.HEIGHT = null;
+        }
+
+        if (storesRuleHeightBase) {
+            actorChanges.system.CHARACTER.CHARACTER_INFO.HEIGHT = convertCmToInches(DEFAULT_VEHICLE_HEIGHT_CM);
+        }
     }
 
     /**
@@ -321,6 +396,29 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
      */
     prepareData() {
         super.prepareData();
+
+        if (!this.system?.characteristics) {
+            return;
+        }
+
+        // Value sync runs after both Active Effect passes so a final-phase max change — the lowStrength
+        // halving — is visible to the value that must follow it.
+        for (const keyLower of Object.keys(this.system.characteristics)) {
+            this._syncCharacteristicValueWithMax(keyLower);
+        }
+    }
+
+    /**
+     * Open the per-preparation memo before anything can read it.
+     *
+     * `prepareBaseData` is the first hook of every data-preparation cycle, ahead of the initial Active Effect
+     * pass. Clearing here gives one store to the whole cycle: the initial pass, the derived recompute, and the
+     * final pass all share it.
+     */
+    prepareBaseData() {
+        super.prepareBaseData();
+
+        this._initializeCachedObjectData();
     }
 
     /**
@@ -328,13 +426,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
      */
     prepareDerivedData() {
         super.prepareDerivedData();
-
-        this._clearCachedObjectData();
-
-        this.composeMemoizableObjectFunction("analyzeEndurance");
-        this.composeMemoizableObjectFunction("getActorCharacterAndActivePoints");
-        this.composeMemoizableObjectFunction("getAutomatonItems");
-        this.composeMemoizableObjectFunction("getAutomatonSpecialPowers");
 
         // The 5e recompute below reads characteristic nodes, which may not exist yet mid-construction.
         if (!this.system?.characteristics) return;
@@ -344,8 +435,8 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
             // One effect-collection pass shared by the override + per-characteristic passes below;
             // allApplicableEffects() walks actor and item effects and prepareData runs on every
-            // update/render.
-            const maxChangesByKey = this._collectActiveEffectMaxChanges();
+            // update/render. Deferred-phase changes are held back because the final pass runs after this one.
+            const maxChangesByKey = this._withoutDeferredPhaseChanges(this._collectActiveEffectMaxChanges());
             const restoreFormulaSources = this._apply5eActiveEffectFormulaSourceOverrides(
                 characteristicInfo,
                 maxChangesByKey,
@@ -393,13 +484,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             } finally {
                 restoreFormulaSources();
             }
-        }
-
-        // Effects that alter a characteristic max must move the current value with it on every
-        // edition (this pass replaced the deleted AE-lifecycle value→max sync); it runs after the
-        // 5e recompute above so recomputed maxima are final.
-        for (const keyLower of Object.keys(this.system.characteristics)) {
-            this._syncCharacteristicValueWithMax(keyLower);
         }
     }
 
@@ -536,9 +620,8 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
      * these entries order and apply exactly like the natively applied changes they mirror.
      */
     _collectActiveEffectMaxChanges() {
-        // Memoized per data-preparation cycle (prepareDerivedData resets _lazy): hot-path callers
-        // (the 5e base getter, maxTitle, fullHealth) otherwise re-walk actor + item effects per access.
-        const lazy = (this._lazy ??= {});
+        // Memoized per data-preparation cycle (prepareBaseData initializes _lazy)
+        const lazy = this._lazy;
         if (lazy.maxChangesByKey) return lazy.maxChangesByKey;
 
         const byKey = new Map();
@@ -574,6 +657,33 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
 
         lazy.maxChangesByKey = byKey;
         return byKey;
+    }
+
+    /**
+     * Drop the changes that core applies after derived-data preparation.
+     *
+     * A change runs in the pass named by its phase, and prepareDerivedData sits between the passes. The 5e
+     * recompute replaces each max with its formula value plus the collected changes, so it has to carry exactly
+     * what the initial pass had already charged. A deferred change collected here is charged twice: once by the
+     * recompute and once by the pass that follows it.
+     *
+     * @param {Map<string, Array>} maxChangesByKey - Result of _collectActiveEffectMaxChanges.
+     *
+     * @returns {Map<string, Array>} A map holding only the initial-phase entries. A key whose entries are all
+     *                               deferred is absent.
+     */
+    _withoutDeferredPhaseChanges(maxChangesByKey) {
+        const initialOnly = new Map();
+
+        for (const [key, entries] of maxChangesByKey) {
+            const initialEntries = entries.filter((entry) => (entry.change.phase ?? "initial") === "initial");
+
+            if (initialEntries.length > 0) {
+                initialOnly.set(key, initialEntries);
+            }
+        }
+
+        return initialOnly;
     }
 
     /**
@@ -650,12 +760,20 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     }
 
     /**
-     * Clear all cached object data.
+     * Initialize all cached object data.
+     *
      * @internal
      */
-    _clearCachedObjectData() {
-        // Clear all the rest
+    _initializeCachedObjectData() {
         this._lazy = {};
+
+        // The carried-weight penalty is built on every allApplicableEffects() walk. Memoizing it holds the band
+        // measured in the initial pass, which is the band the encumbrance block publishes for the same pass.
+        this.composeMemoizableObjectFunction("_derivedEncumbranceEffect");
+        this.composeMemoizableObjectFunction("analyzeEndurance");
+        this.composeMemoizableObjectFunction("getActorCharacterAndActivePoints");
+        this.composeMemoizableObjectFunction("getAutomatonItems");
+        this.composeMemoizableObjectFunction("getAutomatonSpecialPowers");
     }
 
     /**
@@ -1066,14 +1184,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             },
             { recursive: false },
         );
-
-        // A type change may result in the the STR characteristic being added or deleted.
-        // PH: FIXME: Might it just be better to delete all active effects and rebuild them?
-        const stalePenaltyIds = this.getStrPenaltyEffects().map((effect) => effect.id);
-        if (stalePenaltyIds.length > 0) {
-            await this.deleteEmbeddedDocuments("ActiveEffect", stalePenaltyIds);
-        }
-        await this.applyEncumbrancePenalty();
     }
 
     /* -------------------------------------------- */
@@ -1123,15 +1233,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         // 1. CHARACTERISTIC & TRAIT CALCULATIONS (Alters changed payload inline)
         // =========================================================================
 
-        // BOTH 5e and 6e vehicles must process size calculations!
-        if (
-            (systemData.characteristics &&
-                ("size" in systemData.characteristics || "basesize" in systemData.characteristics)) ||
-            this.type === "vehicle"
-        ) {
-            await this.applySizeEffect(changed, options, userId);
-        }
-
         // Recompute 5e figured (SPD) and calculated (OCV/DCV/OMCV/DMCV) characteristics when their
         // source primaries change, merging the derived max/value into `changed` so they commit
         // atomically in this same write. This evaluates the config formulas by temporarily patching the
@@ -1140,12 +1241,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         // driven recomputation are handled separately in prepareDerivedData().
         if (is5e) {
             this._apply5eCalculatedCharacteristics(changed);
-        }
-
-        // Inventory weight and carrying capacity corrections
-        // (deferred to a single end-of-upload run while the upload sweep is active)
-        if (!this._uploadSweepActive && ("items" in changed || systemData.characteristics?.str)) {
-            await this.applyEncumbrancePenalty(changed);
         }
 
         // Natural Healing tracks BODY damage against REC
@@ -1326,49 +1421,94 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         }
     }
 
-    sizeDetails(size) {
-        // An explicit size of 0 is a valid override; only fall back to the actor when no usable size is given.
-        const overrideSize = parseInt(size);
-        let _size = Math.max(0, Number.isNaN(overrideSize) ? this.getCharacteristic("size")?.value || 0 : overrideSize);
-        if (this.type === "base2") {
-            _size =
-                6 +
-                Math.max(0, Number.isNaN(overrideSize) ? this.getCharacteristic("basesize")?.value || 0 : overrideSize);
+    /**
+     * The figures and note for a vehicle's SIZE characteristic.
+     *
+     * @param {number} size The SIZE characteristic value to answer for.
+     *
+     * @returns {{length: number, width: number, height: number, volume: number, area: number,
+     *            dcv: number, mass: number, str: number, kbResistance: number, body: number,
+     *            description: string}} The Vehicle Size figures the book prints, in the edition's
+     *            units — metres and cubic metres in 6e, hexes in 5e — plus the note the sheet prints.
+     */
+    vehicleSizeDetails(size) {
+        const _size = Math.max(0, size);
+
+        const bounds = vehicleBounds(_size);
+        const is5e = this.system.is5e;
+
+        // The 5e chart prints length, width, and area in hexes and no height, so the engine treats height as width.
+        const values = {
+            length: is5e ? bounds.lengthHexes : bounds.lengthMeters,
+            width: is5e ? bounds.widthHexes : bounds.widthMeters,
+            height: is5e ? bounds.widthHexes : bounds.heightMeters,
+            volume: is5e ? 0 : bounds.volumeCubicMeters,
+            area: is5e ? bounds.areaHexes : 0,
+            dcv: -Math.floor((_size * 2) / 3),
+            mass: convertLbsToKg(this.system.CHARACTER.CHARACTER_INFO.WEIGHT) * Math.pow(2, _size),
+            str: _size * 5,
+            kbResistance: _size,
+            body: _size,
+        };
+
+        const noteParts = [];
+
+        if (values.str) {
+            noteParts.push(`+${values.str} STR`);
         }
 
-        const values =
-            this.type === "base2"
-                ? {
-                      length: 0,
-                      width: 0,
-                      height: 0,
-                      volume: 0,
-                      dcv: -Math.floor((_size * 2) / 3), // 5e has DCV penalty to base/vehicle. 6e has OCV bonus to attacker. Need to distinguish.
-                      mass: 0,
-                      str: 0, // TODO: bases don't have STR so this really shouldn't be here.
-                      kbResistance: 0, // TODO: bases don't have STR so this really shouldn't be here.
-                      body: 0,
-                  }
-                : {
-                      length: 0,
-                      width: 0,
-                      height: 0,
-                      volume: 0,
-                      dcv: -Math.floor((_size * 2) / 3),
-                      mass: 0,
-                      str: _size * 5,
-                      kbResistance: _size,
-                      body: _size,
-                  };
-        values.description =
-            _size > 0
-                ? // `L${values.length}, W${values.width}, ` +
-                  // `H${values.height}, V${values.volume}, ` +
-                  `${values.dcv ? `DCV${values.dcv}, ` : ``}` +
-                  // `Mass${values.mass}, ` +
-                  `STR+${values.str}, KB-${values.kbResistance}, BODY+${values.body}`
-                : "";
+        if (values.body) {
+            noteParts.push(`+${values.body} BODY`);
+        }
+
+        if (values.kbResistance) {
+            noteParts.push(`-${values.kbResistance}${is5e ? '"' : "m"} KB`);
+        }
+
+        if (values.mass) {
+            noteParts.push(`${trimFloatNoise(values.mass)} kg mass`);
+        }
+
+        if (values.dcv) {
+            noteParts.push(is5e ? `${values.dcv} DCV` : `+${-values.dcv} OCV to attack`);
+        }
+
+        const displayFigure = (value) => Number(value.toFixed(2));
+
+        if (is5e) {
+            noteParts.push(
+                `${displayFigure(values.length)} hex long, ${displayFigure(values.width)} hex wide, ${displayFigure(values.area)} hex area`,
+            );
+        } else {
+            noteParts.push(
+                `${displayFigure(values.length)} m long, ${displayFigure(values.width)} m wide, ${displayFigure(values.height)} m tall, ${displayFigure(values.volume)} m³ volume`,
+            );
+        }
+
+        // A size 0 vehicle buys nothing, so its note is empty even though the bounds and base mass are nonzero.
+        values.description = _size > 0 ? noteParts.join(", ") : "";
+
         return values;
+    }
+
+    /**
+     * The to-hit figure and note for a base's BASESIZE characteristic.
+     *
+     * @param {number} size The BASESIZE characteristic value to answer for.
+     *
+     * @returns {{dcv: number, description: string}} The to-hit figure, negative, and the note the
+     *            sheet prints.
+     */
+    baseSizeDetails(size) {
+        const baseSize = Math.max(0, size);
+
+        // The chart prints one magnitude under two labels: the 5e DCV column and the 6e OCV+ column.
+        const dcv = -4 - Math.floor((baseSize * 2) / 3);
+
+        return {
+            dcv,
+            description: this.system.is5e ? `${dcv} DCV` : `+${-dcv} OCV to attack`,
+        };
     }
 
     // Compute figured-characteristic dependencies (e.g. 5e PD figured from STR) of changedCharKey.
@@ -1925,11 +2065,6 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     /**
      * Lift capacity and running-throw distance for a STR amount.
      *
-     * Each branch is one row of the STR table: capacity in kilograms and the distance a running throw
-     * carries in metres. 5e adds the negative-STR rows. The throw comes back in system units, so a 5e
-     * actor answers half the metres: a 5e unit holds 2 metres and a 6e unit holds 1. `formatLiftKg`
-     * turns the capacity into the text the table prints.
-     *
      * @param {number} [str] - STR to look up. Defaults to this actor's current STR value.
      *
      * @returns {{liftKg: number, runningThrowMeters: number}} Capacity in kilograms, and the distance a
@@ -2082,360 +2217,430 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         };
     }
 
-    async applySizeEffect(changed) {
-        // During _preUpdate this.system still holds the pre-update value; prefer the pending one.
-        const sizeKey = this.type === "base2" ? "basesize" : "size";
-        const pendingSize = changed?.system?.characteristics?.[sizeKey]?.value;
-        const size = parseInt(pendingSize ?? this.getCharacteristic(sizeKey)?.value ?? 0);
-        const _sizeDetails = this.sizeDetails(size);
+    /**
+     * Get the encumbrance penalty ActiveEffects this actor holds.
+     *
+     * @returns {ActiveEffect[]} The encumbrance penalty effects. Empty when the actor carries no penalty.
+     */
+    getEncumbrancePenaltyEffects() {
+        return Array.from(this.allApplicableEffects()).filter((effect) => effect.flags?.[game.system.id]?.encumbrance);
+    }
 
-        let activeEffect =
-            this.effects.find(
-                (effect) => effect.name?.includes("size") && effect.flags[game.system.id]?.size === true,
-            ) || {};
-        if (_sizeDetails.body) {
-            activeEffect.name = `size${size}`;
-            activeEffect.img ??= "icons/svg/aura.svg";
-            activeEffect.flags ??= {
-                [game.system.id]: {
-                    size: true,
-                },
-            };
-            const changes = [];
+    /**
+     * Name every applied effect that penalises a roll, one tag per ADD row at the key.
+     *
+     * @param {string} key Change key to search, for example the DEX roll accumulator.
+     *
+     * @returns {{name: string, value: number, title: string}[]} One tag per contributing row.
+     */
+    rollPenaltyTags(key) {
+        const tags = [];
 
-            // FIXME: This is a DCV penalty to the base/vehicle in 5e and an OCV bonus to the attacker in 6e. Because it's
-            // an OCV bonus to the attacker this isn't quite right but we always add it last so that it's not halved if
-            // the defenders DCV is halved. Note that we are not affecting the attacker OCV which could be halved: this is not perfect.
-            changes.push({
-                key: "system.characteristics.dcv.max",
-                value: _sizeDetails.dcv,
-                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                priority: this.is5e
-                    ? CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD
-                    : CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.OVERRIDE, // 6e don't allow this to be halved - see note above
-            });
+        for (const effect of this.appliedEffects) {
+            for (const change of activeEffectChanges(effect)) {
+                if (change.key !== key || activeEffectChangeType(change) !== "add") {
+                    continue;
+                }
 
-            changes.push({
-                key: "system.characteristics.str.max",
-                value: _sizeDetails.str,
-                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-            });
-            changes.push({
-                key: "kbResistance",
-                value: _sizeDetails.kbResistance,
-                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-            });
-            changes.push({
-                key: "system.characteristics.body.max",
-                value: _sizeDetails.body,
-                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-            });
-            activeEffect = foundry.utils.mergeObject(activeEffect, {
-                "system.changes": changes,
-            });
-
-            if (activeEffect.id) {
-                await activeEffect.update({ name: activeEffect.name, "system.changes": activeEffect.system.changes });
-            } else {
-                await this.createEmbeddedDocuments("ActiveEffect", [activeEffect]);
+                tags.push({
+                    name: effect.name,
+                    value: change.value,
+                    title: `${effect.name} ${change.value.signedString()}`,
+                });
             }
+        }
+
+        return tags;
+    }
+
+    /**
+     * Build one derived ActiveEffect, merging the overrides the user stored for it into the fresh data.
+     *
+     * @param {string} derivedId Stable name of the derivation, the key its overrides live under and the
+     *                           stamp the sheet resolves a uuid-less row by.
+     * @param {object} data The freshly built effect data.
+     *
+     * @returns {HeroSystem6eActorActiveEffects} The effect, carrying the user's overrides.
+     */
+    _newDerivedEffect(derivedId, data) {
+        const overrides = this.flags?.[game.system.id]?.derivedOverrides?.[derivedId];
+        const effectData = overrides ? { ...data, ...overrides } : data;
+
+        effectData.flags = foundry.utils.mergeObject(effectData.flags ?? {}, {
+            [game.system.id]: { derivedId: derivedId },
+        });
+
+        return new CONFIG.ActiveEffect.documentClass(effectData, { parent: this });
+    }
+
+    /**
+     * Store the user's changes for one derived effect, merged over any changes already stored.
+     *
+     * @param {string} derivedId Stable name of the derivation.
+     * @param {object|null} fields Effect fields the user set. Null drops every override for that derivation.
+     *
+     * @returns {Promise<void>} Resolves when the actor flag is written.
+     */
+    async setDerivedEffectOverride(derivedId, fields) {
+        const overrides = { ...(this.flags[game.system.id]?.derivedOverrides ?? {}) };
+
+        if (fields === null) {
+            delete overrides[derivedId];
         } else {
-            if (activeEffect.id) {
-                await activeEffect.delete();
+            overrides[derivedId] = { ...overrides[derivedId], ...fields };
+        }
+
+        // Dropping the last override drops the container, so an actor never keeps an empty husk.
+        if (Object.keys(overrides).length === 0) {
+            await this.unsetFlag(game.system.id, "derivedOverrides");
+
+            return;
+        }
+
+        await this.setFlag(game.system.id, "derivedOverrides", overrides);
+    }
+
+    /**
+     * Yield every ActiveEffect that applies to this actor, including the derived carried-weight, size,
+     * and BASESIZE effects.
+     *
+     * These effects are built here rather than written to the database. Data preparation runs on every client on
+     * every update, so each figure follows its characteristic with no write, no ordering, and nothing to sweep.
+     *
+     * Persisted effects carrying the encumbrance, size, basesize, or low strength flag are skipped. They are the
+     * rows these derivations replace, and applying both would charge the figure twice.
+     *
+     * @yields {ActiveEffect} One applicable effect at a time.
+     */
+    *allApplicableEffects() {
+        for (const effect of super.allApplicableEffects()) {
+            const systemFlags = effect.flags?.[game.system.id];
+
+            // Non persisted/derived active effects are ignored and sorted separately afterwards.
+            if (systemFlags?.encumbrance || systemFlags?.size || systemFlags?.basesize || systemFlags?.str0) {
+                continue;
             }
+
+            yield effect;
+        }
+
+        const carriedWeightPenalty = this._derivedEncumbranceEffect();
+
+        if (carriedWeightPenalty) {
+            yield carriedWeightPenalty;
+        }
+
+        const sizeEffect = this._derivedSizeEffect();
+
+        if (sizeEffect) {
+            yield sizeEffect;
+        }
+
+        const baseSizeEffect = this._derivedBaseSizeEffect();
+
+        if (baseSizeEffect) {
+            yield baseSizeEffect;
+        }
+
+        for (const lowStrengthEffect of this._derivedLowStrengthPenaltyEffects()) {
+            yield lowStrengthEffect;
         }
     }
 
     /**
-     * Get the penalty ActiveEffects related to STR: encumbrance and STR0.
+     * Build the size ActiveEffect from this actor's SIZE characteristic.
      *
-     * @returns {ActiveEffect[]} The penalty effects this actor holds. Empty when it holds neither kind.
+     * @returns {HeroSystem6eActorActiveEffects|null} The size effect, or null when SIZE buys no BODY.
      */
-    getStrPenaltyEffects() {
-        return this.effects.filter(
-            (effect) => effect.flags?.[game.system.id]?.encumbrance || effect.flags?.[game.system.id]?.str0,
-        );
+    _derivedSizeEffect() {
+        // allApplicableEffects runs during document construction, before the characteristic nodes exist.
+        if (!this.system?.characteristics) {
+            return null;
+        }
+
+        const size = this.getCharacteristic("size").value;
+        const sizeDetails = this.vehicleSizeDetails(size);
+
+        if (!sizeDetails.body) {
+            return null;
+        }
+
+        const changes = [
+            {
+                // FIXME: This is a DCV penalty to the base/vehicle in 5e and an OCV bonus to the attacker in 6e. Because it's
+                // an OCV bonus to the attacker this isn't quite right but we always add it last so that it's not halved if
+                // the defenders DCV is halved. Note that we are not affecting the attacker OCV which could be halved: this is not perfect.
+                key: "system.characteristics.dcv.max",
+                value: sizeDetails.dcv,
+                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                priority: this.is5e
+                    ? CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD
+                    : CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.OVERRIDE, // 6e don't allow this to be halved - see note above
+            },
+            {
+                key: "system.characteristics.str.max",
+                value: sizeDetails.str,
+                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
+            },
+            {
+                key: "kbResistance",
+                value: sizeDetails.kbResistance,
+                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
+            },
+            {
+                key: "system.characteristics.body.max",
+                value: sizeDetails.body,
+                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
+            },
+        ];
+
+        return this._newDerivedEffect("size", {
+            name: `size${size}`,
+            img: "icons/svg/aura.svg",
+            origin: this.uuid,
+            flags: {
+                [game.system.id]: {
+                    size: true,
+                },
+            },
+            changes: changes,
+        });
     }
 
-    async applyEncumbrancePenalty(changed) {
-        // Only 1 GM should do this
-        if (!game.users.activeGM?.isSelf) {
-            return;
+    /**
+     * Build the BASESIZE DCV ActiveEffect for a 5e base. 6e yields nothing: its figure is an OCV bonus
+     * to attackers in the base's zone, which needs a placeable area effect that does not exist yet.
+     *
+     * @returns {HeroSystem6eActorActiveEffects|null} The effect, or null for every other actor.
+     */
+    _derivedBaseSizeEffect() {
+        if (!this.system?.characteristics) {
+            return null;
         }
 
-        // An actor without STR (e.g. computer, AI) cannot lift anything, so it cannot be encumbered otherwise it'd always be encumbered.
-        // Also, if it had a STR it would be well below -25 in 5e.
+        if (this.type !== "base2" || !this.is5e) {
+            return null;
+        }
+
+        const size = this.getCharacteristic("basesize").value;
+        const details = this.baseSizeDetails(size);
+
+        const changes = [
+            {
+                key: "system.characteristics.dcv.max",
+                value: details.dcv,
+                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
+                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
+            },
+        ];
+
+        return this._newDerivedEffect("basesize", {
+            name: `basesize${size}`,
+            img: "icons/svg/aura.svg",
+            origin: this.uuid,
+            flags: {
+                [game.system.id]: {
+                    basesize: true,
+                },
+            },
+            changes: changes,
+        });
+    }
+
+    /**
+     * Build the carried-weight penalty from this actor's derived data.
+     *
+     * The DCV change runs in the initial phase, among the other additions. The priority sort charges additions
+     * before multiplications, so the low strength halving lands on the encumbered total. The 5e recompute carries
+     * initial-phase changes, so the recompute keeps the penalty rather than erasing it. The DEX roll
+     * change runs in the final phase, after prepareDerivedData clears the penalties block.
+     *
+     * Lift capacity comes from the same `strDetails()` call the strength block makes. Both read the current STR
+     * value before the current-value sync at the end of `prepareDerivedData`, so the band and the published
+     * encumbrance percent always agree.
+     *
+     * A Penalty Skill Level bought against encumbrance offsets the DCV penalty and never the movement penalty,
+     * because movement comes from the percent of capacity carried.
+     *
+     * @returns {HeroSystem6eActorActiveEffects|null} The penalty effect, or null when the actor carries no penalty.
+     */
+    _derivedEncumbranceEffect() {
+        // allApplicableEffects runs during document construction, before the characteristic nodes exist.
+        // Reading them there throws, so answer no penalty until the actor can be asked.
+        if (!this.system?.characteristics) {
+            return null;
+        }
+
+        // An actor with no STR cannot lift anything, so it is never encumbered. Giving one a penalty would
+        // encumber it permanently, and a 5e computer sits far below the -25 STR that would be needed.
         if (!this.hasCharacteristic("STR")) {
-            return;
+            return null;
         }
 
-        // During _preUpdate this.system still holds the pre-update value; prefer the pending one.
-        const strValue = Number(
-            changed?.system?.characteristics?.str?.value ?? this.getCharacteristic("str")?.value ?? 0,
-        );
-        const { liftKg } = this.strDetails(strValue);
-        const carriedMassKg = this.encumbrance.mass;
-
-        // Is actor encumbered?
-        let dcvDex = 0;
-        // Both sides are kilograms: `encumbrance.mass` is carried mass, `liftKg` is capacity.
-        // A 5e actor below STR -25 lifts 0 kg, so answer 100 when it carries anything. Dividing by zero
-        // would answer Infinity and roundFavorPlayerTowardsZero turns Infinity into NaN.
-        const maxStrengthPct =
-            liftKg > 0 ? roundFavorPlayerTowardsZero((100 * carriedMassKg) / liftKg) : carriedMassKg > 0 ? 100 : 0;
-        if (Number.isNaN(maxStrengthPct)) {
-            console.error(
-                `${this.name}: cannot compute encumbrance from ${carriedMassKg} kg carried against a ${liftKg} kg lift.`,
-            );
-
-            return;
-        }
-        if (maxStrengthPct >= 90) {
-            dcvDex = -5;
-        } else if (maxStrengthPct >= 75) {
-            dcvDex = -4;
-        } else if (maxStrengthPct >= 50) {
-            dcvDex = -3;
-        } else if (maxStrengthPct >= 25) {
-            dcvDex = -2;
-        } else if (maxStrengthPct >= 10) {
-            dcvDex = -1;
+        // A zero percentage carries nothing, yet zero capacity with no load answers 100 percent. The
+        // percent alone cannot see that no load exists to charge for.
+        if (game.settings.get(game.system.id, "equipmentWeightPercentage") === 0) {
+            return null;
         }
 
-        // Penalty Skill Levels for encumbrance
-        for (const pslEncumbrance of this.items.filter(
-            (item) => item.pslPenaltyType === CONFIG.HERO.PENALTY_SKILL_LEVELS_TYPES.encumbrance && item.isActive,
-        )) {
-            dcvDex = Math.min(0, dcvDex + parseInt(pslEncumbrance.system.LEVELS));
+        const { liftKg } = this.strDetails();
+        const carriedMassKg = this.carriedHeft.mass;
+
+        const percentCarried = encumbrancePercentCarried({ carriedMassKg, liftKg });
+        const band = encumbrancePenaltyBandForPercent(percentCarried);
+
+        // A Penalty Skill Level offsets an addition. An override sets a figure no offset can lift, and its
+        // zero must not delete the effect.
+        const dcvPenalty =
+            band.dcv.type === "add"
+                ? Math.min(0, band.dcv.value + encumbranceOffsetLevels(this.items))
+                : band.dcv.value;
+
+        if (band.dcv.type === "add" && dcvPenalty === 0) {
+            return null;
         }
 
-        // Movement
-        let move = 0;
-        switch (dcvDex) {
-            case 0:
-            // intentional fallthrough
-            case -1:
-                move = 0;
-                break;
-            case -2:
-                move = -2;
-                break;
-            case -3:
-                move = -4;
-                break;
-            case -4:
-                move = -8;
-                break;
-            case -5:
-                move = -16;
-                break;
-            default:
-                console.error(`${this.name} has an unexpected dcvDex of ${dcvDex}`);
-                break;
+        // Past capacity the percentage says nothing useful.
+        const name = percentCarried > 100 ? "Over Encumbered" : `Encumbered ${percentCarried}%`;
+        const statusId = band.statusId;
+
+        const changes = [];
+
+        changes.push(encumbranceChangeRow("system.characteristics.dcv.max", band.dcv, dcvPenalty));
+
+        changes.push({
+            ...encumbranceChangeRow("system.penalties.dexRoll", band.dexRoll, band.dexRoll.value),
+            phase: "final",
+        });
+
+        if (band.movement.type === "override") {
+            for (const movementKey of ENCUMBERED_MOVEMENT_KEYS) {
+                changes.push(
+                    encumbranceChangeRow(
+                        `system.characteristics.${movementKey}.max`,
+                        band.movement,
+                        band.movement.value,
+                    ),
+                );
+            }
+        } else if (band.movement.value !== 0) {
+            // A 5e actor stores movement in inches
+            const movementPenalty = convertMetersToSystemUnits(band.movement.value, this.is5e);
+
+            for (const movementKey of ENCUMBERED_MOVEMENT_KEYS) {
+                changes.push(
+                    encumbranceChangeRow(`system.characteristics.${movementKey}.max`, band.movement, movementPenalty),
+                );
+            }
         }
 
-        const name = `Encumbered ${maxStrengthPct}%`;
-        const prevActiveEffects = this.effects.filter((o) => o.flags?.[game.system.id]?.encumbrance);
-
-        // There should only be 1 encumbered effect, but with async loading we may have more
-        // Use the first one, get rid of the rest
-        for (let a = 1; a < prevActiveEffects.length; a++) {
-            await prevActiveEffects[a].delete();
-        }
-        const prevActiveEffect = prevActiveEffects?.[0];
-        if (dcvDex < 0 && prevActiveEffect?.flags?.[game.system.id]?.dcvDex != dcvDex) {
-            let activeEffect = {
-                name: name,
-                id: "encumbered",
-                img: `systems/${HEROSYS.module}/icons/encumbered.svg`,
-                statuses: ["encumbered"],
-
-                origin: this.uuid,
-                flags: {
-                    [game.system.id]: { dcvDex: dcvDex, encumbrance: true },
+        return this._newDerivedEffect("encumbrance", {
+            name: name,
+            img: `systems/${HEROSYS.module}/icons/encumbered.svg`,
+            statuses: [statusId],
+            origin: this.uuid,
+            flags: {
+                [game.system.id]: {
+                    encumbrance: true,
+                    dcvPenalty: dcvPenalty,
+                    dexRollPenalty: band.dexRoll.value,
+                    endCostPerTurn: band.endCostPerTurn,
                 },
+            },
+            changes: changes,
+        });
+    }
+
+    /**
+     * Build the low strength penalty effects: one halving DCV, one halving every movement mode the edition declares.
+     *
+     * @returns {HeroSystem6eActorActiveEffects[]} The effects that apply. Empty when the penalty does not apply.
+     */
+    _derivedLowStrengthPenaltyEffects() {
+        // allApplicableEffects runs during document construction, before the characteristic nodes exist.
+        if (!this.system?.characteristics) {
+            return [];
+        }
+
+        // A vehicle's innate STR scales with its Size, so it always lifts its own mass. STR carries
+        // only additional mass, so the low strength penalty never applies to a vehicle.
+        if (this.type === "vehicle") {
+            return [];
+        }
+
+        // An actor with no STR has no Strength to fail, so it holds no low strength penalty.
+        if (!this.hasCharacteristic("STR")) {
+            return [];
+        }
+
+        // Read fresh on every walk: this block is written between the two passes, so a memoized build
+        // would hold the pre-write answer.
+        if (!this.system.encumbrance.strengthTooLow) {
+            return [];
+        }
+
+        const halvingChange = (key) => {
+            return {
+                key: key,
+                value: 0.5,
+                // The system's ActiveEffect model reads `type`. A `mode` value falls back to `add`, which
+                // silently charges an addition instead of this halving.
+                type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
+                priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
+                // The final pass charges the halving after the 5e maximum recompute, so it lands on the
+                // recomputed total and is charged once.
+                phase: "final",
             };
-            const changes = [
-                {
-                    key: "system.characteristics.dcv.max",
-                    value: dcvDex,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-                {
-                    key: "system.characteristics.dex.max",
-                    value: dcvDex,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-                {
-                    key: "system.characteristics.running.max",
-                    value: move,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-                {
-                    key: "system.characteristics.swimming.max",
-                    value: move,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-                {
-                    key: "system.characteristics.leaping.max",
-                    value: move,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-                {
-                    key: "system.characteristics.flight.max",
-                    value: move,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-                {
-                    key: "system.characteristics.swinging.max",
-                    value: move,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-                {
-                    key: "system.characteristics.teleportation.max",
-                    value: move,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-                {
-                    key: "system.characteristics.tunneling.max",
-                    value: move,
-                    type: CONFIG.HERO.ACTIVE_EFFECT_MODES.ADD,
-                    priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.ADD,
-                },
-            ];
-            activeEffect = foundry.utils.mergeObject(activeEffect, {
-                "system.changes": changes,
-            });
+        };
 
-            if (prevActiveEffect) {
-                //await prevActiveEffect.delete();
-                await prevActiveEffect.update({
-                    name: name,
-                    "system.changes": activeEffect.system?.changes,
-                    origin: activeEffect.origin,
-                    statuses: activeEffect.statuses,
-                    flags: activeEffect.flags,
-                });
-            } else {
-                await this.createEmbeddedDocuments("ActiveEffect", [activeEffect]);
-            }
+        // The full edition table. No field marks a muscle-powered mode, so the set cannot be narrowed yet.
+        const movementKeys = Object.keys(this.is5e ? CONFIG.HERO.movementPowers5e : CONFIG.HERO.movementPowers6e);
 
-            // If we have control of this token, re-acquire to update movement types
-            const myToken = this.getActiveTokens()?.[0] || {};
-            if (canvas.tokens.controlled.find((token) => token.id === myToken.id)) {
-                myToken.release();
-                myToken.control();
-            }
+        const movementChanges = movementKeys.map((movementKey) => {
+            return halvingChange(`system.characteristics.${movementKey}.max`);
+        });
 
-            return;
-        }
-
-        if (dcvDex === 0 && prevActiveEffect) {
-            await prevActiveEffect.delete();
-        } else if (prevActiveEffect && prevActiveEffect.name !== name) {
-            await prevActiveEffect.update({ name: name });
-        }
-        // else if (prevActiveEffect && prevActiveEffect.name != name) {
-        //     await prevActiveEffect.update({ name: name });
-        // }
-
-        // At STR 0, halve the character’s Running,
-        // Leaping, Swimming, Swinging, Tunneling, and
-        // Flight based on muscle power (such as most types
-        // of wings). The GM may require the character to
-        // succeed with STR Rolls just to stand up, walk, and
-        // perform similar mundane exertions.
-        // At STR 0, halve the character’s DCV.
-        // For every 2x mass a character has above the
-        // standard human mass of 100 kg, the effects of STR
-        // 0 on movement and DCV occur 5 points of STR
-        // sooner.
-        const massMultiplier = this.items
-            .filter((item) => item.system.XMLID === "DENSITYINCREASE" && item.isActive)
-            .reduce((accum, currItem) => accum + parseInt(currItem.system.LEVELS), 0);
-        const minStr = massMultiplier * 5;
-
-        const prevStr0ActiveEffect = this.effects.find((effect) => effect.flags?.[game.system.id]?.str0);
-        if (strValue <= minStr && !prevStr0ActiveEffect) {
-            const str0ActiveEffect = {
-                name: "STR0",
-                id: "STR0",
-                img: `systems/${HEROSYS.module}/icons/encumbered.svg`,
-                changes: [
-                    {
-                        key: "system.characteristics.dcv.max",
-                        value: 0.5,
-                        type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
-                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
-                    },
-                    {
-                        key: "system.characteristics.running.max",
-                        value: 0.5,
-                        type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
-                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
-                    },
-                    {
-                        key: "system.characteristics.leaping.max",
-                        value: 0.5,
-                        type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
-                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
-                    },
-                    {
-                        key: "system.characteristics.swimming.max",
-                        value: 0.5,
-                        type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
-                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
-                    },
-                    {
-                        key: "system.characteristics.swinging.max",
-                        value: 0.5,
-                        type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
-                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
-                    },
-                    {
-                        key: "system.characteristics.tunneling.max",
-                        value: 0.5,
-                        type: CONFIG.HERO.ACTIVE_EFFECT_MODES.MULTIPLY,
-                        priority: CONFIG.HERO.ACTIVE_EFFECT_PRIORITY.MULTIPLY,
-                    },
-                ],
-                origin: this.uuid,
-                flags: {
-                    [game.system.id]: {
-                        str0: true,
-                    },
+        const dcvEffect = this._newDerivedEffect("lowStrengthDcv", {
+            name: "lowStrength DCV",
+            img: `systems/${HEROSYS.module}/icons/encumbered.svg`,
+            origin: this.uuid,
+            flags: {
+                [game.system.id]: {
+                    lowStrengthDcv: true,
                 },
-            };
+            },
+            changes: [halvingChange("system.characteristics.dcv.max")],
+        });
 
-            await this.createEmbeddedDocuments("ActiveEffect", [str0ActiveEffect]);
-            // If we have control of this token, re-acquire to update movement types
-            const myToken = this.getActiveTokens()?.[0] || {};
-            if (canvas.tokens.controlled.find((token) => token.id === myToken.id)) {
-                myToken.release();
-                myToken.control();
-            }
-        } else {
-            if (prevStr0ActiveEffect && strValue > minStr) {
-                await prevStr0ActiveEffect.delete();
-                // If we have control of this token, re-acquire to update movement types
-                const myToken = this.getActiveTokens()?.[0] || {};
-                if (canvas.tokens.controlled.find((token) => token.id === myToken.id)) {
-                    myToken.release();
-                    myToken.control();
-                }
-            }
-        }
+        const movementEffect = this._newDerivedEffect("lowStrengthMovement", {
+            name: "lowStrength Movement",
+            img: `systems/${HEROSYS.module}/icons/encumbered.svg`,
+            origin: this.uuid,
+            flags: {
+                [game.system.id]: {
+                    lowStrengthMovement: true,
+                },
+            },
+            changes: movementChanges,
+        });
+
+        return [dcvEffect, movementEffect];
+    }
+
+    /**
+     * Get the low strength penalty effects this actor's walk yields.
+     *
+     * @returns {HeroSystem6eActorActiveEffects[]} The DCV and movement penalty effects. Empty when none apply.
+     */
+    getLowStrengthPenaltyEffects() {
+        return Array.from(this.allApplicableEffects()).filter((effect) => {
+            const systemFlags = effect.flags?.[game.system.id];
+
+            return systemFlags?.lowStrengthDcv || systemFlags?.lowStrengthMovement;
+        });
     }
 
     /**
@@ -2503,8 +2708,8 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             const effectsObj = HeroSystem6eActorActiveEffects.statusEffectsObj;
             const effectIdsToDelete = [];
 
-            // Only timed effects and status conditions: permanent effects (the durationless size
-            // AE, GM-authored buffs) must survive a full heal. Statuses are checked explicitly
+            // Only timed effects and status conditions: permanent effects (GM-authored buffs) must
+            // survive a full heal. Statuses are checked explicitly
             // because V14's isTemporary is duration-only (V13's also counted statuses).
             for (const ae of this.effects) {
                 if (ae.statuses.has(effectsObj.deadEffect.id) || ae.statuses.has(effectsObj.knockedOutEffect.id))
@@ -2567,8 +2772,8 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
             console.warn("fullHealth performance concern: Set Characteristics MAX to CORE", end - start);
         }
 
-        // Set Characteristics VALUE to MAX. Computed after the max update above so effects
-        // (re)created during its _preUpdate (e.g. applySizeEffect) are included.
+        // Set Characteristics VALUE to MAX. Computed after the max update above so the values follow
+        // the maxima the effects pipeline just recomputed.
         start = Date.now();
         const fullHealthValues = this._getFullHealthCharacteristicValues(fullHealthMaxByCharacteristic);
         const characteristicChangesValue = {};
@@ -2623,8 +2828,8 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     /**
      * Full-health value for every characteristic: the full-health max with non-status active
      * effects re-applied, so mid-session AID/DRAIN adjustments survive a full heal while status
-     * overlays do not. Reads the actor's current effects, so call it after any update that
-     * (re)creates effects (e.g. applySizeEffect via _preUpdate). Shared by fullHealth() and the
+     * overlays do not. Reads the actor's current effects, so call it after any update that changes
+     * effect-bearing data. Shared by fullHealth() and the
      * upload path so the two cannot drift.
      */
     _getFullHealthCharacteristicValues(fullHealthMaxByCharacteristic = this._getFullHealthCharacteristicMaxes()) {
@@ -2811,7 +3016,17 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
         }
         const charRoll = characteristic.roll;
 
-        const heroRoller = new HeroRoller().makeSuccessRoll(true, charRoll, `Base ${label} roll`).addDice(3);
+        // The getter already moved the target. Undo that move so the formula can show each penalty: a
+        // difficulty penalty rides the dice side as an addition, the way the AP penalty does, so
+        // 3d6 + 3 <= 11 is the same test as 3d6 <= 8. Each contributing effect gets its own term.
+        const penaltyTags = label.toLowerCase() === "dex" ? this.rollPenaltyTags("system.penalties.dexRoll") : [];
+        const totalPenalty = penaltyTags.reduce((total, tag) => total + tag.value, 0);
+
+        const heroRoller = new HeroRoller()
+            .makeSuccessRoll(true, charRoll - totalPenalty, `Base ${label} roll`)
+            .addDice(3);
+
+        penaltyTags.forEach((tag) => heroRoller.addNumber(-tag.value, tag.name, tag.title));
 
         const { flavor } = await doSuccessRoll(
             this,
@@ -3659,9 +3874,14 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     }
 
     /**
-     * Get the encumbrance for the actor. Only equipment has weight/mass (aka heft).
+     * Get the heft the actor carries. Only equipment has weight/mass (aka heft).
+     *
+     * Both values pass through the _Equipment weight percentage_ setting, so a setting below 100 lowers
+     * what the actor carries.
+     *
+     * @returns {{ mass: number, weight: number }} Mass in kilograms, weight in pounds.
      */
-    get encumbrance() {
+    get carriedHeft() {
         const equipmentWeightPercentagePenaltyFactor =
             parseInt(game.settings.get(game.system.id, "equipmentWeightPercentage")) / 100;
 
@@ -3683,13 +3903,39 @@ export class HeroSystem6eActor extends HeroObjectCacheMixin(Actor) {
     }
 
     /**
-     * Get the encumbrance for display purposes (limited to 1 significant digit after the decimal point)
+     * Get the carried heft for display purposes (limited to 1 significant digit after the decimal point)
      */
     get encumbranceDisplay() {
         const metricUnits = game.settings.get(game.system.id, "metricUnits");
-        const encumberance = this.encumbrance;
+        const encumbrance = this.system.encumbrance;
 
-        return (metricUnits ? encumberance.mass : encumberance.weight).toFixed(1);
+        return (metricUnits ? encumbrance.carriedMassKg : encumbrance.carriedWeightLbs).toFixed(1);
+    }
+
+    /**
+     * Get the encumbrance summary for the equipment tab: the percent of lift carried.
+     *
+     * @returns {string} The formatted line, or an empty string when the actor has no STR to lift against
+     *                   or the equipment weight percentage setting carries nothing.
+     */
+    get encumbranceSummaryForDisplay() {
+        const encumbrance = this.system.encumbrance;
+
+        if (!encumbrance.actorIsStrengthBased) {
+            return "";
+        }
+
+        // Ensure encumbrance is enabled.
+        if (game.settings.get(game.system.id, "equipmentWeightPercentage") === 0) {
+            return "";
+        }
+
+        // Above capacity the percent says nothing useful: it has no bound,
+        if (encumbrance.percent > 100) {
+            return game.i18n.localize("ActorSheet.OverEncumbered");
+        }
+
+        return game.i18n.format("ActorSheet.Encumbered", { percent: encumbrance.percent });
     }
 
     get netWorth() {

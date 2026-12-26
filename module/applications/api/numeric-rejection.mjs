@@ -16,7 +16,9 @@ import { commitNumericInput } from "../../utility/numeric-input.mjs";
 /**
  * State what a contract accepts, for the player-facing message.
  *
- * @param {{decimals: number, min: number|null, max: number|null}} contract The resolved contract.
+ * max and min are inclusive values. minExclusive is exclusive.
+ *
+ * @param {{decimals: number, min: number|null, minExclusive: number|null, max: number|null}} contract The resolved contract.
  *
  * @returns {string} One short phrase.
  */
@@ -54,11 +56,21 @@ function decimalPhraseFor(decimals) {
 /**
  * State the declared bounds, for the player-facing message.
  *
- * @param {{min: number|null, max: number|null}} contract The bounds of a resolved contract.
+ * max and min are inclusive values. minExclusive is exclusive.
+ *
+ * @param {{min: number|null, minExclusive: number|null, max: number|null}} contract The bounds of a resolved contract.
  *
  * @returns {string} The bound phrase, or an empty string when the range is open.
  */
-function describeBounds({ min, max }) {
+function describeBounds({ min, minExclusive, max }) {
+    if (minExclusive !== null && max !== null) {
+        return `greater than ${minExclusive} and at most ${max}`;
+    }
+
+    if (minExclusive !== null) {
+        return `greater than ${minExclusive}`;
+    }
+
     if (min !== null && max !== null) {
         return `between ${min} and ${max}`;
     }
@@ -118,7 +130,7 @@ function labelForNumericInput(input) {
  * Put the text the sheet last drew back into a rejected input, and tell the player what the field accepts.
  *
  * @param {HTMLInputElement} input The input whose change was rejected.
- * @param {{reason: "schema" | "shape" | "range", contract: {decimals: number, min: number|null, max: number|null}|null, error?: import("../../utility/numeric-input.mjs").InputElementNumberSchemaError}} result
+ * @param {{reason: "schema" | "shape" | "range", contract: {decimals: number, min: number|null, minExclusive: number|null, max: number|null}|null, error?: import("../../utility/numeric-input.mjs").InputElementNumberSchemaError}} result
  *     The rejection from `validateNumericInput`.
  * @param {string} [label] Name shown to the player. Omit it to let `labelForNumericInput` answer.
  *
@@ -151,7 +163,7 @@ export function rejectNumericInput(input, result, label) {
  *     answer.
  *
  * @returns {Promise<{ok: true, value: number|string}
- *     | {ok: false, reason: "schema" | "shape" | "range", contract: {decimals: number, min: number|null, max: number|null}|null, error?: import("../../utility/numeric-input.mjs").InputElementNumberSchemaError}>}
+ *     | {ok: false, reason: "schema" | "shape" | "range", contract: {decimals: number, min: number|null, minExclusive: number|null, max: number|null}|null, error?: import("../../utility/numeric-input.mjs").InputElementNumberSchemaError}>}
  *     The value the writer received, or the rejection that stopped the write.
  */
 export async function commitNumericField(input, write, label) {

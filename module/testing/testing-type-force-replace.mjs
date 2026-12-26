@@ -15,57 +15,53 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                 // Mocha's 2000ms default is too short when several actors are created at the same time.
                 setQuenchTimeout(this, 20000);
 
-                describe(
-                    "Actor Type Mutation Matrix",
-                    function () {
-                        let quenchActor = null;
-                        const targetTypes = Actor.TYPES.filter((t) => t !== "base");
+                describe("Actor Type Mutation Matrix", function () {
+                    let quenchActor = null;
+                    const targetTypes = Actor.TYPES.filter((t) => t !== "base");
 
-                        before(async function () {
-                            quenchActor = await createQuenchActor({
-                                quench: this,
-                                is5e: false,
-                                actorType: "pc",
-                                img: "icons/svg/sword.svg",
-                                name: "Attacker",
-                            });
+                    before(async function () {
+                        quenchActor = await createQuenchActor({
+                            quench: this,
+                            is5e: false,
+                            actorType: "pc",
+                            img: "icons/svg/sword.svg",
+                            name: "Attacker",
                         });
+                    });
 
-                        after(async function () {
-                            await deleteQuenchActor({ quench: this, actor: quenchActor });
-                        });
+                    after(async function () {
+                        await deleteQuenchActor({ quench: this, actor: quenchActor });
+                    });
 
-                        it("Custom system _changeType", async function () {
-                            for (const targetType of targetTypes) {
-                                await quenchActor._changeType(targetType);
-                                assert.equal(quenchActor.type, targetType);
-                            }
-                        });
+                    it("Custom system _changeType", async function () {
+                        for (const targetType of targetTypes) {
+                            await quenchActor._changeType(targetType);
+                            assert.equal(quenchActor.type, targetType);
+                        }
+                    });
 
-                        // Shared DataModels break force-replacement. TODO: refactor DataModel
-                        // Actor type changes reject the ForcedReplacement operator on V14 with
-                        // "The type of a Document may only be changed if the system field is also
-                        // updated with a ForcedReplacement operator." even when one is supplied.
-                        // Known Foundry issue (https://github.com/foundryvtt/foundryvtt/issues/13090;
-                        // see the note in actor.mjs uploadFromXml). Items work; actors are covered by
-                        // the Custom system _changeType test above until the core bug is fixed.
-                        it.skip("Native V14 forceReplace (Skipped: foundryvtt#13090)", async function () {
-                            for (const targetType of targetTypes) {
-                                // 1. Fetch current system data structure
-                                const currentSystemData = quenchActor.system?.toObject() || {};
+                    // Shared DataModels break force-replacement. TODO: refactor DataModel
+                    // Actor type changes reject the ForcedReplacement operator on V14 with
+                    // "The type of a Document may only be changed if the system field is also
+                    // updated with a ForcedReplacement operator." even when one is supplied.
+                    // Known Foundry issue (https://github.com/foundryvtt/foundryvtt/issues/13090;
+                    // see the note in actor.mjs uploadFromXml). Items work; actors are covered by
+                    // the Custom system _changeType test above until the core bug is fixed.
+                    it.skip("Native V14 forceReplace (Skipped: foundryvtt#13090)", async function () {
+                        for (const targetType of targetTypes) {
+                            // 1. Fetch current system data structure
+                            const currentSystemData = quenchActor.system?.toObject() || {};
 
-                                await quenchActor.update(
-                                    forceReplaceFields({ system: currentSystemData }, { type: targetType }),
-                                );
-                                assert.equal(quenchActor.type, targetType);
-                            }
-                        });
-                    },
-                    { displayName: "HERO: Actor Type Tests" },
-                );
+                            await quenchActor.update(
+                                forceReplaceFields({ system: currentSystemData }, { type: targetType }),
+                            );
+                            assert.equal(quenchActor.type, targetType);
+                        }
+                    });
+                });
 
                 describe("STR penalty follows an actor type change", function () {
-                    // A type with no STR lifts nothing, so 5.0.4 gives it no encumbrance and no STR 0 penalty.
+                    // A type with no STR lifts nothing, so 5.0.4 gives it no encumbrance and no low strength penalty.
                     // `_preUpdate` judges that penalty against the type held before the write, so `_changeType`
                     // drops the penalties the old type earned, then runs one pass for the new type. A pc at
                     // STR 0 carries a penalty to lose, so the fixture starts there.
@@ -89,12 +85,15 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                         await deleteQuenchActor({ quench: this, actor: quenchActor });
                     });
 
-                    it("pc at STR 0 holds the STR 0 penalty", function () {
-                        characteristicAssertions.assertHasStrPenaltyEffect(quenchActor);
+                    it("pc at STR 0 holds the low strength penalty", function () {
+                        characteristicAssertions.assertHasLowStrengthPenaltyEffect(quenchActor);
                     });
 
-                    it("pc at STR 0 answers DCV 2", function () {
-                        characteristicAssertions.assertCharacteristicProperty(quenchActor, "DCV", "value", 2);
+                    // Base DCV 3, the figure the computer below answers with no penalty on it. No carrying
+                    // capacity answers 100 percent, so the encumbrance band takes 5 DCV, and the low strength halving
+                    // lands on that total: (3 - 5) * 0.5.
+                    it("pc at STR 0 answers DCV -1", function () {
+                        characteristicAssertions.assertCharacteristicProperty(quenchActor, "DCV", "value", -1);
                     });
 
                     describe("After the pc becomes a computer", function () {
@@ -106,8 +105,9 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                             characteristicAssertions.assertDoesNotHaveCharacteristic(quenchActor, "STR");
                         });
 
-                        it("drops the STR 0 penalty the pc earned", function () {
-                            characteristicAssertions.assertDoesNotHaveStrPenaltyEffect(quenchActor);
+                        it("drops the low strength penalty the pc earned", function () {
+                            characteristicAssertions.assertDoesNotHaveLowStrengthPenaltyEffect(quenchActor);
+                            characteristicAssertions.assertDoesNotHaveEncumbrancePenaltyEffect(quenchActor);
                         });
 
                         it("answers DCV 3", function () {
@@ -124,12 +124,12 @@ export function registerUpdatesWithTypeForceReplaceTests(quench) {
                             characteristicAssertions.assertHasCharacteristic(quenchActor, "STR");
                         });
 
-                        it("builds the STR 0 penalty the new type earns", function () {
-                            characteristicAssertions.assertHasStrPenaltyEffect(quenchActor);
+                        it("builds the low strength penalty the new type earns", function () {
+                            characteristicAssertions.assertHasLowStrengthPenaltyEffect(quenchActor);
                         });
 
-                        it("answers DCV 2", function () {
-                            characteristicAssertions.assertCharacteristicProperty(quenchActor, "DCV", "value", 2);
+                        it("answers DCV -1", function () {
+                            characteristicAssertions.assertCharacteristicProperty(quenchActor, "DCV", "value", -1);
                         });
                     });
                 });

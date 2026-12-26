@@ -2254,6 +2254,7 @@ export class HeroSystem6eCombatSingle extends Combat {
                 [`flags.${game.system.id}.haymaker`]: null,
                 [`flags.${game.system.id}.delayedActions`]: null,
                 [`flags.${game.system.id}.spentEndOn`]: null,
+                [`flags.${game.system.id}.encumbranceEndChargedTurn`]: null,
                 [`flags.${game.system.id}.koRecoveredOn`]: null,
                 [`flags.${game.system.id}.koRecoveredAbs`]: null,
                 [`flags.${game.system.id}.koStartAbs`]: null,
@@ -2850,10 +2851,17 @@ export class HeroSystem6eCombatSingle extends Combat {
         }
 
         // Encumbrance END upkeep
-        const encumbered = actor.effects.find((effect) => effect.flags?.[game.system.id]?.encumbrance);
+        const [encumbered] = actor.getEncumbrancePenaltyEffects();
         if (encumbered) {
-            const endCostPerTurn = Math.abs(parseInt(encumbered.flags?.[game.system.id]?.dcvDex)) - 1;
-            if (endCostPerTurn > 0) {
+            const endCostPerTurn = encumbered.flags[game.system.id].endCostPerTurn;
+
+            // The band's END is a Turn cost, and one Turn holds every Phase the actor's SPD gives them.
+            // Rewinding does not refund the spend, so the stamp never steps back to re-charge it.
+            const chargedTurn = combatant.getFlag(game.system.id, "encumbranceEndChargedTurn") ?? 0;
+
+            if (endCostPerTurn > 0 && chargedTurn < this.round) {
+                await combatant.setFlag(game.system.id, "encumbranceEndChargedTurn", this.round);
+
                 spentResources.totalEnd += endCostPerTurn;
                 content += `<li>${encumbered.name} (${endCostPerTurn})</li>`;
 
@@ -4279,14 +4287,28 @@ export class HeroSystem6eCombatSingle extends Combat {
             await actor.toggleStatusEffect(statusId, { active: true });
             return actor.effects.find((e) => e.statuses.has(statusId)) ?? null;
         }
+
+        // Combatant bookkeeping lands on the row this returns, so only a stored row can carry it.
+        const storedRows = actor.effects.filter((effect) => effect.statuses.has(statusId));
+
+        // A derived effect holds the status with no id and is rebuilt on every preparation. Adopting
+        // it drops the bookkeeping and storing a row beside it doubles the status.
+        if (storedRows.length === 0) {
+            return null;
+        }
+
         // Adopt a bare same-status effect nobody owns (a token-HUD toggle carries
         // no combatantId) — a parallel duplicate could never be consumed by any
         // tracker flow and would orphan the status on the actor forever
         const flagKey = { holding: "hold", aborted: "abort" }[statusId];
         const orphan = flagKey
-            ? actor.effects.find((e) => e.statuses.has(statusId) && !e.getFlag(game.system.id, flagKey)?.combatantId)
+            ? storedRows.find((effect) => !effect.getFlag(game.system.id, flagKey)?.combatantId)
             : null;
-        if (orphan) return orphan;
+
+        if (orphan) {
+            return orphan;
+        }
+
         const effectData = await ActiveEffect.implementation.fromStatusEffect(statusId);
         return (await ActiveEffect.implementation.create(effectData.toObject(), { parent: actor })) ?? null;
     }

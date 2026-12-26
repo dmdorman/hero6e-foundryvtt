@@ -61,6 +61,9 @@ export function emphasizeSuccessFailureFlavour(succeeded, flavor) {
 export async function generateSuccessChatCard(actor, speaker, flavor, roller, resourceDescription) {
     const renderedSuccessRoll = roller ? await roller.render() : null;
     const template = `systems/${game.system.id}/templates/chat/success-card.hbs`;
+
+    const cardTags = roller?.tags() ?? [];
+
     const cardData = {
         actor: actor,
 
@@ -69,7 +72,7 @@ export async function generateSuccessChatCard(actor, speaker, flavor, roller, re
         renderedSuccessRoll: renderedSuccessRoll,
         resourceDescription: resourceDescription,
 
-        tags: roller?.tags(),
+        tags: cardTags,
     };
     const cardHtml = await renderTemplate(template, cardData);
 

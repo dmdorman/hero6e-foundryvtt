@@ -7,7 +7,7 @@
 
     <div class="flexrow equipment-price-weight-summary">
         <div class="flexcol">{{localize "ActorSheet.NetWorth"}}: ${{this.actor.netWorth}}</div>
-        <div class="flexcol">{{#if (equal (getHeftUnits) "kg")}}{{localize "ActorSheet.NetMass"}}{{else}}{{localize "ActorSheet.NetWeight"}}{{/if}}: {{this.actor.encumbranceDisplay}} {{getHeftUnits}}</div>
+        <div class="flexcol">{{#if (equal (getHeftUnits) "kg")}}{{localize "ActorSheet.NetMass"}}{{else}}{{localize "ActorSheet.NetWeight"}}{{/if}}: {{this.actor.encumbranceDisplay}} {{getHeftUnits}}{{#if this.actor.encumbranceSummaryForDisplay}} ({{this.actor.encumbranceSummaryForDisplay}}){{/if}}</div>
     </div>
     <section class="item-list-container">
         <div class="item-header">

@@ -443,16 +443,7 @@ export default class SettingsHelpers {
             },
             default: 100,
             onChange: async () => {
-                for (let actor of game.actors.contents) {
-                    await actor.applyEncumbrancePenalty();
-                }
-                for (const scene of game.scenes.contents) {
-                    for (const token of scene.tokens) {
-                        if (!token.actorLink && token.actor) {
-                            await token.actor.applyEncumbrancePenalty();
-                        }
-                    }
-                }
+                await recomputeWeightDerivedData([...game.actors.contents, ...unlinkedTokenActors()]);
             },
         });
 
@@ -825,4 +816,39 @@ export async function getAndSetGameSetting(settingKey, newValue) {
 
 export async function getAndSetGameSettingCore(settingKey, newValue) {
     return getAndSetValidatedGameSetting("core", settingKey, newValue);
+}
+
+/**
+ * Collect the actors that live inside unlinked tokens.
+ *
+ * An unlinked token holds its own copy of an actor, and that copy is not in `game.actors`. A recompute that walks
+ * `game.actors.contents` misses it.
+ *
+ * @returns {Actor[]} One actor per unlinked token in the world.
+ */
+export function unlinkedTokenActors() {
+    const tokenActors = [];
+
+    for (const scene of game.scenes.contents) {
+        for (const token of scene.tokens.contents) {
+            if (!token.actorLink && token.actor) {
+                tokenActors.push(token.actor);
+            }
+        }
+    }
+
+    return tokenActors;
+}
+
+/**
+ * Recompute weight-derived data for the actors given. The carried penalties are derived, so the
+ * re-prepare refreshes them with no write.
+ *
+ * @param {Actor[]} actors Actors to recompute. Pass unlinked token actors in this list.
+ * @returns {Promise<void>} Resolves when every actor has been recomputed.
+ */
+export async function recomputeWeightDerivedData(actors) {
+    for (const actor of actors) {
+        actor.reset();
+    }
 }

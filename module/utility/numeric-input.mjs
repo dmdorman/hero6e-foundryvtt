@@ -2,8 +2,9 @@
  * Number input validation for sheets.
  *
  * The markup declares each field with standard HTML attributes alone. `step` sets the number of
- * decimal places, and `min` and `max` bound the value. Four declarations cover the basic numeric
- * types. The markup is what this module reads; the Name column only states what each one means.
+ * decimal places, and `min`, `max`, and `data-min-exclusive` bound the value. Five declarations cover
+ * the basic numeric types. The markup is what this module reads; the Name column only states what
+ * each one means.
  *
  * | Name                      | Markup                                        | Example values  |
  * | ------------------------- | --------------------------------------------- | --------------- |
@@ -11,11 +12,17 @@
  * | whole numbers             | `step="1" min="0"`                            | 0, 1, 42        |
  * | real numbers              | `step="0.1"` or `step="0.01"`                 | -1.5, 0, 2.75   |
  * | non-negative real numbers | `step="0.1" min="0"` or `step="0.01" min="0"` | 0, 0.25, 2.75   |
+ * | positive real numbers     | `step="0.01" data-min-exclusive="0"`          | 0.01, 2.75      |
  *
  * `step` picks the precision. `1` allows no decimal point, `0.1` allows one place, and `0.01` allows
  * two. `min` picks the sign. An absent `min`, or one below zero, admits a minus; `min="0"` or above
  * does not. A range that reaches far into the negatives needs no declaration, because no `min` means
  * no floor. `min="-5" max="-3"` takes `-5`, `-4`, and `-3`, and refuses `-2` and `0`.
+ *
+ * `data-min-exclusive` states a bound the value must exceed. `data-min-exclusive="0"` refuses `0`
+ * and every minus, and admits `0.01`. The browser cannot enforce an exclusive bound while typing, so
+ * this module is the enforcement, not the backstop. Markup declares one lower bound: `min` or
+ * `data-min-exclusive`.
  *
  * Add `max` to cap the top of a range.
  *
@@ -80,12 +87,14 @@ export function describeElement(input) {
 /**
  * Resolve the contract one input declares.
  *
- * `step` gives the decimal places and `min` gives the sign rule. `min` and `max` also become bounds,
- * so the caller checks the value against the same numbers the browser enforces.
+ * `step` gives the decimal places and `min` gives the sign rule. `min`, `minExclusive`, and `max`
+ * become bounds, so the caller checks the value against the same numbers the markup declares.
+ * `minExclusive` comes from `data-min-exclusive`, because core markup helpers drop unknown top-level
+ * hash keys and forward only `dataset`.
  *
  * @param {HTMLInputElement} input The input to read.
  *
- * @returns {{decimals: number, min: number|null, max: number|null}} The resolved contract.
+ * @returns {{decimals: number, min: number|null, minExclusive: number|null, max: number|null}} The resolved contract.
  *
  * @throws {InputElementNumberSchemaError} When `step` is missing or unknown, a bound is not a number, or the bounds invert.
  */
@@ -101,24 +110,32 @@ export function readNumericSchema(input) {
 
     const decimals = NUMBER_STEPS[step];
     const minimum = boundAttribute(input, "min");
+    const exclusiveMinimum = boundAttribute(input, "data-min-exclusive");
     const maximum = boundAttribute(input, "max");
 
     if (minimum !== null && maximum !== null && maximum < minimum) {
         throw new InputElementNumberSchemaError(`Number input declares min="${minimum}" above max="${maximum}"`, input);
     }
 
-    return { decimals, min: minimum, max: maximum };
+    if (exclusiveMinimum !== null && maximum !== null && maximum <= exclusiveMinimum) {
+        throw new InputElementNumberSchemaError(
+            `Number input declares max="${maximum}" at or below data-min-exclusive="${exclusiveMinimum}"`,
+            input,
+        );
+    }
+
+    return { decimals, min: minimum, minExclusive: exclusiveMinimum, max: maximum };
 }
 
 /**
  * Parse a plain number against a resolved contract.
  *
  * This function checks the shape of the text: plain digits, the declared decimal places, no exponent.
- * It does not check the range, because `withinDeclaredBounds` does that against the same `min` and
- * `max` the browser enforces.
+ * It does not check the range, because `withinDeclaredBounds` does that against the same `min`,
+ * `minExclusive`, and `max` the markup declares.
  *
  * @param {string} value Raw `input.value`.
- * @param {{decimals: number, min: number|null, max: number|null}} contract The resolved contract.
+ * @param {{decimals: number, min: number|null, minExclusive: number|null, max: number|null}} contract The resolved contract.
  *
  * @returns {number|null} The number, or null when the text breaks the contract.
  */
@@ -154,7 +171,7 @@ export function parseNumericInput(value, contract) {
  * carries a decimal place keeps the digit before the point, so `0.5` stays `0.5`.
  *
  * @param {string} value Raw `input.value`.
- * @param {{decimals: number, min: number|null, max: number|null}} contract The resolved contract.
+ * @param {{decimals: number, min: number|null, minExclusive: number|null, max: number|null}} contract The resolved contract.
  *
  * @returns {string|null} The canonical text, or null when the text breaks the contract.
  */
@@ -200,12 +217,16 @@ function digitsPatternFor(decimals) {
  * Check a parsed number against the bounds the contract carries.
  *
  * @param {number} value The parsed number.
- * @param {{min: number|null, max: number|null}} contract The resolved contract.
+ * @param {{min: number|null, minExclusive: number|null, max: number|null}} contract The resolved contract.
  *
  * @returns {boolean} True when the value sits inside the declared bounds.
  */
 export function withinDeclaredBounds(value, contract) {
     if (contract.min !== null && value < contract.min) {
+        return false;
+    }
+
+    if (contract.minExclusive !== null && value <= contract.minExclusive) {
         return false;
     }
 
@@ -270,8 +291,8 @@ export function declaresNumberContract(input) {
  *
  * @param {HTMLInputElement} input The input to check.
  *
- * @returns {{ok: true, value: number, contract: {decimals: number, min: number|null, max: number|null}, text: string}
- *     | {ok: false, reason: "schema" | "shape" | "range", contract: {decimals: number, min: number|null, max: number|null}|null, error?: InputElementNumberSchemaError}}
+ * @returns {{ok: true, value: number, contract: {decimals: number, min: number|null, minExclusive: number|null, max: number|null}, text: string}
+ *     | {ok: false, reason: "schema" | "shape" | "range", contract: {decimals: number, min: number|null, minExclusive: number|null, max: number|null}|null, error?: InputElementNumberSchemaError}}
  *     The parsed number and canonical text, or the reason the text was rejected.
  *
  * @throws {Error} Anything other than `InputElementNumberSchemaError` from the contract read.
@@ -319,7 +340,7 @@ export function validateNumericInput(input) {
  *     non-numeric input.
  *
  * @returns {Promise<{ok: true, value: number|string}
- *     | {ok: false, reason: "schema" | "shape" | "range", contract: {decimals: number, min: number|null, max: number|null}|null, error?: InputElementNumberSchemaError}>}
+ *     | {ok: false, reason: "schema" | "shape" | "range", contract: {decimals: number, min: number|null, minExclusive: number|null, max: number|null}|null, error?: InputElementNumberSchemaError}>}
  *     The value a writer received, or the rejection that stopped the write.
  */
 export async function commitNumericInput(input, write) {

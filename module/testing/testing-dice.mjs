@@ -506,6 +506,82 @@ export function registerDiceTests(quench) {
                     });
                 });
 
+                describe("Success numbers", function () {
+                    it("should move the target and report one tag per number", function () {
+                        const roller = new HeroRoller().makeSuccessRoll(true, 10, "Base Test roll");
+
+                        roller.addSuccessNumber(2, "dex").addSuccessNumber(-3, "Encumbered 60%", "Encumbered 60% -3");
+
+                        expect(roller.getSuccessValue()).to.equal(9);
+                        expect(roller.successTags()).to.deep.equal([
+                            { value: 2, name: "dex", title: undefined },
+                            { value: -3, name: "Encumbered 60%", title: "Encumbered 60% -3" },
+                        ]);
+                    });
+
+                    it("should keep the type tag at the running target", function () {
+                        const roller = new HeroRoller().makeSuccessRoll(true, 10, "Base Test roll");
+
+                        roller.addSuccessNumber(-3, "Encumbered 60%");
+
+                        expect(roller.tags()[0]).to.deep.equal({
+                            name: "Base Test roll",
+                            value: 7,
+                            title: undefined,
+                        });
+                    });
+
+                    it("should move the target and tag it when the roll has no type tag", function () {
+                        const roller = new HeroRoller().makeSuccessRoll(true, 10);
+
+                        roller.addSuccessNumber(-3, "Encumbered 60%");
+
+                        expect(roller.getSuccessValue()).to.equal(7);
+                        expect(roller.tags()).to.deep.equal([{ value: -3, name: "Encumbered 60%", title: undefined }]);
+                    });
+
+                    it("should skip a falsy number without a tag", function () {
+                        const roller = new HeroRoller().makeSuccessRoll(true, 10, "Base Test roll");
+
+                        roller.addSuccessNumber(0, "Zero").addSuccessNumber(undefined, "Nothing");
+
+                        expect(roller.getSuccessValue()).to.equal(10);
+                        expect(roller.successTags()).to.deep.equal([]);
+                    });
+
+                    it("should throw for a roll that is not a success roll", function () {
+                        const roller = new HeroRoller().makeNormalRoll();
+
+                        expect(() => roller.addSuccessNumber(1, "Nope")).to.throw();
+                    });
+
+                    it("should order tags as type, success numbers, then dice formula terms", function () {
+                        const roller = new HeroRoller()
+                            .makeSuccessRoll(true, 10, "Base Test roll")
+                            .addSuccessNumber(-3, "Encumbered 60%")
+                            .addNumber(1, "AP penalty");
+
+                        expect(roller.tags().map((tag) => tag.name)).to.deep.equal([
+                            "Base Test roll",
+                            "Encumbered 60%",
+                            "AP penalty",
+                        ]);
+                    });
+
+                    it("should survive clone with the added number and the running target", function () {
+                        const roller = new HeroRoller().makeSuccessRoll(true, 10, "Base Test roll");
+
+                        roller.addSuccessNumber(-3, "Encumbered 60%", "tip");
+
+                        const postRoller = roller.clone();
+
+                        expect(postRoller.getSuccessValue()).to.equal(7);
+                        expect(postRoller.successTags()).to.deep.equal([
+                            { value: -3, name: "Encumbered 60%", title: "tip" },
+                        ]);
+                    });
+                });
+
                 describe("serialize/deserialize", async function () {
                     it("should generate the same object when serialized and deserialized - success roll", async function () {
                         const roller = new HeroRoller()

@@ -93,10 +93,10 @@ function objectCachingEnabled() {
  */
 export const HeroObjectCacheMixin = (Base) =>
     class HeroObjectCache extends Base {
-        prepareDerivedData() {
-            super.prepareDerivedData();
+        prepareBaseData() {
+            super.prepareBaseData();
 
-            // NOTE: Can't define and initialize as an object element as the flows sometimes have prepareDerivedData being called before property initialization
+            // NOTE: Can't define and initialize as an object element as the flows sometimes have prepareBaseData being called before property initialization
             this._cache ??= {};
 
             // Clean out any memoized information about this object
@@ -152,7 +152,7 @@ export const HeroObjectCacheMixin = (Base) =>
                 return;
             }
 
-            // Is this a temporary object or is this a data model of an object? If so, do not compose it since our prepareDerivedData
+            // Is this a temporary object or is this a data model of an object? If so, do not compose it since our prepareBaseData
             // function invoked when data changes.
             if (this._id == null && this.parent?._id == null) {
                 return;

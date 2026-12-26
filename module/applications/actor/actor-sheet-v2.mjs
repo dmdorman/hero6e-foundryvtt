@@ -1748,7 +1748,9 @@ export class HeroSystemActorSheetV2 extends HeroAppMixin(HandlebarsApplicationMi
                 icon: '<i class="fa-solid fa-fw fa-trash"></i>',
                 condition: (target) => {
                     const document = this._getEmbeddedDocument(target);
-                    return this.actor.isOwner && !document.isFreeStuff;
+
+                    // A derived row has nothing stored to delete: the derivation recreates it on the next prepare.
+                    return this.actor.isOwner && !!document.id && !document.isFreeStuff;
                 },
                 callback: async (target) => {
                     const document = this._getEmbeddedDocument(target);
@@ -1769,10 +1771,25 @@ export class HeroSystemActorSheetV2 extends HeroAppMixin(HandlebarsApplicationMi
     }
 
     _getEmbeddedDocument(target) {
-        const documentUuid = target.closest("[data-document-uuid]").dataset.documentUuid;
+        const row = target.closest("[data-document-uuid]");
+        const documentUuid = row.dataset.documentUuid;
+
+        // Derived effects are not persisted, so their rows carry an empty uuid, which parses without a
+        // collection. The row names the derivation instead, and the actor's current walk answers the document.
+        const parsed = foundry.utils.parseUuid(documentUuid);
+
+        if (!parsed?.collection) {
+            const derivedId = row.dataset.derivedId;
+
+            if (!derivedId) {
+                return undefined;
+            }
+
+            return Array.from(this.actor.allApplicableEffects()).find((effect) => effect.derivedId === derivedId);
+        }
 
         // fromUuidSync doesn't allow  retrieving embedded compendium documents, so manually retrieving each child document from the base document.
-        const { collection, embedded, documentId } = foundry.utils.parseUuid(documentUuid);
+        const { collection, embedded, documentId } = parsed;
         let document = collection.get(documentId);
         while (document && embedded.length > 1) {
             const [embeddedName, embeddedId] = embedded.splice(0, 2);
@@ -1914,9 +1931,14 @@ export class HeroSystemActorSheetV2 extends HeroAppMixin(HandlebarsApplicationMi
     static async #onToggleEffect(event, target) {
         event.preventDefault();
         const effect = this._getEmbeddedDocument(target);
+
         if (!effect) {
             console.error("onToggleEffect: Unable to locate effect");
+
+            return;
         }
+
+        // A derived effect has no stored row: its update routes to the parent actor's override flag.
         await effect.update({ disabled: !effect.disabled });
     }
 

@@ -46,6 +46,13 @@ function truncatedNumber10TimesLarger(number) {
  * @returns number
  */
 function roundFavorToOrAwayFromZero(number, roundToZeroAt) {
+    // Infinity has no decimal digit to round, and the arithmetic below turns it into NaN:
+    // Math.trunc(Infinity * 10) is Infinity, Infinity % 10 is NaN, and every comparison
+    // against NaN is false. Pass it through so a caller keeps an unbounded value.
+    if (number === Infinity || number === -Infinity) {
+        return number;
+    }
+
     // Since we only work with 1 decimal digit, we'll avoid floating point comparisons
     // by working with a number that is 10 times larger. The Hero system never works with numbers
     // that are large enough that we have to worry about overflowing JavaScript's number type.

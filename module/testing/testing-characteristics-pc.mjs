@@ -1,6 +1,9 @@
+import { HeroSystem6eItem } from "../item/item.mjs";
+import { getAndSetGameSetting } from "../settings/settings-helpers.mjs";
+import { ENCUMBERED_STATUS_IDS } from "../utility/encumbrance.mjs";
 import { freezeDeep } from "../utility/freeze-helpers.mjs";
-import { createCharacteristicAssertions } from "./characteristic-assertions.mjs";
 import { formatLiftKg } from "../utility/units.mjs";
+import { createCharacteristicAssertions, getCharacteristicMaxFromActor } from "./characteristic-assertions.mjs";
 import { createQuenchActor, deleteQuenchActor, setQuenchTimeout, waitUntil } from "./quench-helper.mjs";
 
 const PC_5E_SUPERHERO_SIMPLE_XML = `
@@ -801,86 +804,99 @@ const FIXTURES = freezeDeep([
  * thousands comma, a decimal ton, a decimal kiloton, and the STR 105+ formula (`50 ktons` at 105,
  * `75 ktons` at 110). Every unit keeps a space, `kg` included.
  *
- * 6E answers no lift at STR 0 and below, because its table stops at STR 1. 5E keeps a lift table through
- * negative STR and through STR 1-4 at different amounts, so the same STR answers differently per edition.
- * Amounts at STR 5 and above match, so the high rungs are listed once, under 6E.
+ * 5E keeps a lift table through negative STR and through STR 1-4, where its amounts differ from 6E.
  */
-const STR_LIFT_CASES = freezeDeep([
+const STR_LIFT_CASES_5E = freezeDeep([
     // 5E rungs below STR 5, which 6E has no equivalent for
-    { is5e: true, str: -30, liftKg: 0, liftText: "0 kg" },
-    { is5e: true, str: -24, liftKg: 0.8, liftText: "0.8 kg" },
-    { is5e: true, str: -22, liftKg: 1, liftText: "1 kg" },
-    { is5e: true, str: -19, liftKg: 1.6, liftText: "1.6 kg" },
-    { is5e: true, str: -17, liftKg: 2, liftText: "2 kg" },
-    { is5e: true, str: -14, liftKg: 3.2, liftText: "3.2 kg" },
-    { is5e: true, str: -12, liftKg: 4, liftText: "4 kg" },
-    { is5e: true, str: -9, liftKg: 6.4, liftText: "6.4 kg" },
-    { is5e: true, str: -7, liftKg: 8, liftText: "8 kg" },
-    { is5e: true, str: -5, liftKg: 12.5, liftText: "12.5 kg" },
-    { is5e: true, str: -2, liftKg: 16, liftText: "16 kg" },
-    { is5e: true, str: 0, liftKg: 25, liftText: "25 kg" },
-    { is5e: true, str: 3, liftKg: 37, liftText: "37 kg" },
-    // Rungs STR 5 and above
-    { is5e: true, str: 5, liftKg: 50, liftText: "50 kg" },
-    { is5e: true, str: 13, liftKg: 150, liftText: "150 kg" },
-    { is5e: true, str: 40, liftKg: 6400, liftText: "6,400 kg" },
-    { is5e: true, str: 45, liftKg: 12500, liftText: "12.5 tons" },
-    { is5e: true, str: 95, liftKg: 12500000, liftText: "12.5 ktons" },
-    { is5e: true, str: 110, liftKg: 75000000, liftText: "75 ktons" },
-    { is5e: false, str: 1, liftKg: 8, liftText: "8 kg" },
-    { is5e: false, str: 2, liftKg: 16, liftText: "16 kg" },
-    { is5e: false, str: 3, liftKg: 25, liftText: "25 kg" },
-    { is5e: false, str: 4, liftKg: 38, liftText: "38 kg" },
-    { is5e: false, str: 5, liftKg: 50, liftText: "50 kg" },
-    { is5e: false, str: 8, liftKg: 75, liftText: "75 kg" },
-    { is5e: false, str: 10, liftKg: 100, liftText: "100 kg" },
-    { is5e: false, str: 13, liftKg: 150, liftText: "150 kg" },
-    { is5e: false, str: 15, liftKg: 200, liftText: "200 kg" },
-    { is5e: false, str: 18, liftKg: 300, liftText: "300 kg" },
-    { is5e: false, str: 20, liftKg: 400, liftText: "400 kg" },
-    { is5e: false, str: 23, liftKg: 600, liftText: "600 kg" },
-    { is5e: false, str: 25, liftKg: 800, liftText: "800 kg" },
-    { is5e: false, str: 28, liftKg: 1200, liftText: "1,200 kg" },
-    { is5e: false, str: 30, liftKg: 1600, liftText: "1,600 kg" },
-    { is5e: false, str: 35, liftKg: 3200, liftText: "3,200 kg" },
-    { is5e: false, str: 40, liftKg: 6400, liftText: "6,400 kg" },
-    { is5e: false, str: 45, liftKg: 12500, liftText: "12.5 tons" },
-    { is5e: false, str: 50, liftKg: 25000, liftText: "25 tons" },
-    { is5e: false, str: 55, liftKg: 50000, liftText: "50 tons" },
-    { is5e: false, str: 60, liftKg: 100000, liftText: "100 tons" },
-    { is5e: false, str: 65, liftKg: 200000, liftText: "200 tons" },
-    { is5e: false, str: 70, liftKg: 400000, liftText: "400 tons" },
-    { is5e: false, str: 75, liftKg: 800000, liftText: "800 tons" },
-    { is5e: false, str: 80, liftKg: 1600000, liftText: "1.6 ktons" },
-    { is5e: false, str: 85, liftKg: 3200000, liftText: "3.2 ktons" },
-    { is5e: false, str: 90, liftKg: 6400000, liftText: "6.4 ktons" },
-    { is5e: false, str: 95, liftKg: 12500000, liftText: "12.5 ktons" },
-    { is5e: false, str: 100, liftKg: 25000000, liftText: "25 ktons" },
-    { is5e: false, str: 105, liftKg: 50000000, liftText: "50 ktons" },
-    { is5e: false, str: 110, liftKg: 75000000, liftText: "75 ktons" },
-    // 6E stops at STR 1: nothing below it lifts anything
-    { is5e: false, str: 0, liftKg: 0, liftText: "0 kg" },
-    { is5e: false, str: -10, liftKg: 0, liftText: "0 kg" },
+    { str: -30, liftKg: 0, liftText: "0 kg" },
+    { str: -24, liftKg: 0.8, liftText: "0.8 kg" },
+    { str: -22, liftKg: 1, liftText: "1 kg" },
+    { str: -19, liftKg: 1.6, liftText: "1.6 kg" },
+    { str: -17, liftKg: 2, liftText: "2 kg" },
+    { str: -14, liftKg: 3.2, liftText: "3.2 kg" },
+    { str: -12, liftKg: 4, liftText: "4 kg" },
+    { str: -9, liftKg: 6.4, liftText: "6.4 kg" },
+    { str: -7, liftKg: 8, liftText: "8 kg" },
+    { str: -5, liftKg: 12.5, liftText: "12.5 kg" },
+    { str: -2, liftKg: 16, liftText: "16 kg" },
+    { str: 0, liftKg: 25, liftText: "25 kg" },
+    { str: 3, liftKg: 37, liftText: "37 kg" },
+    // STR 5 and above, where both editions answer the same amounts
+    { str: 5, liftKg: 50, liftText: "50 kg" },
+    { str: 13, liftKg: 150, liftText: "150 kg" },
+    { str: 40, liftKg: 6400, liftText: "6,400 kg" },
+    { str: 45, liftKg: 12500, liftText: "12.5 tons" },
+    { str: 95, liftKg: 12500000, liftText: "12.5 ktons" },
+    { str: 110, liftKg: 75000000, liftText: "75 ktons" },
 ]);
 
 /**
- * Running-throw distance per STR, in system units, for each edition.
+ * One row per rung of the 6E STR lift table, in the same shape as {@link STR_LIFT_CASES_5E}.
+ *
+ * 6E answers no lift at STR 0 and below, because its table stops at STR 1.
+ */
+const STR_LIFT_CASES_6E = freezeDeep([
+    { str: 1, liftKg: 8, liftText: "8 kg" },
+    { str: 2, liftKg: 16, liftText: "16 kg" },
+    { str: 3, liftKg: 25, liftText: "25 kg" },
+    { str: 4, liftKg: 38, liftText: "38 kg" },
+    { str: 5, liftKg: 50, liftText: "50 kg" },
+    { str: 8, liftKg: 75, liftText: "75 kg" },
+    { str: 10, liftKg: 100, liftText: "100 kg" },
+    { str: 13, liftKg: 150, liftText: "150 kg" },
+    { str: 15, liftKg: 200, liftText: "200 kg" },
+    { str: 18, liftKg: 300, liftText: "300 kg" },
+    { str: 20, liftKg: 400, liftText: "400 kg" },
+    { str: 23, liftKg: 600, liftText: "600 kg" },
+    { str: 25, liftKg: 800, liftText: "800 kg" },
+    { str: 28, liftKg: 1200, liftText: "1,200 kg" },
+    { str: 30, liftKg: 1600, liftText: "1,600 kg" },
+    { str: 35, liftKg: 3200, liftText: "3,200 kg" },
+    { str: 40, liftKg: 6400, liftText: "6,400 kg" },
+    { str: 45, liftKg: 12500, liftText: "12.5 tons" },
+    { str: 50, liftKg: 25000, liftText: "25 tons" },
+    { str: 55, liftKg: 50000, liftText: "50 tons" },
+    { str: 60, liftKg: 100000, liftText: "100 tons" },
+    { str: 65, liftKg: 200000, liftText: "200 tons" },
+    { str: 70, liftKg: 400000, liftText: "400 tons" },
+    { str: 75, liftKg: 800000, liftText: "800 tons" },
+    { str: 80, liftKg: 1600000, liftText: "1.6 ktons" },
+    { str: 85, liftKg: 3200000, liftText: "3.2 ktons" },
+    { str: 90, liftKg: 6400000, liftText: "6.4 ktons" },
+    { str: 95, liftKg: 12500000, liftText: "12.5 ktons" },
+    { str: 100, liftKg: 25000000, liftText: "25 ktons" },
+    { str: 105, liftKg: 50000000, liftText: "50 ktons" },
+    { str: 110, liftKg: 75000000, liftText: "75 ktons" },
+    // 6E stops at STR 1: nothing below it lifts anything
+    { str: 0, liftKg: 0, liftText: "0 kg" },
+    { str: -10, liftKg: 0, liftText: "0 kg" },
+]);
+
+/**
+ * Running-throw distance per STR, in system units, on a 5E actor.
  *
  * 5E takes the same rung as 6E then halves the distance, so STR 10 answers 16 inches in 6E and 8 in 5E.
  * 5E also re-picks STR 1-4 from its own table, so STR 1 throws 2 inches there and not the 1 inch its
  * STR 1 rung would give.
  */
-const STR_THROW_CASES = freezeDeep([
-    { is5e: true, str: 105, runningThrowSystemUnits: 84 },
-    { is5e: false, str: 105, runningThrowSystemUnits: 168 },
-    { is5e: true, str: 10, runningThrowSystemUnits: 8 },
-    { is5e: false, str: 10, runningThrowSystemUnits: 16 },
-    { is5e: true, str: 1, runningThrowSystemUnits: 2 },
-    { is5e: false, str: 1, runningThrowSystemUnits: 2 },
-    { is5e: true, str: -5, runningThrowSystemUnits: 1 },
-    { is5e: true, str: -24, runningThrowSystemUnits: 0.5 },
-    { is5e: true, str: -30, runningThrowSystemUnits: 0 },
-    { is5e: false, str: 0, runningThrowSystemUnits: 0 },
+const STR_THROW_CASES_5E = freezeDeep([
+    { str: 105, runningThrowSystemUnits: 84 },
+    { str: 10, runningThrowSystemUnits: 8 },
+    { str: 1, runningThrowSystemUnits: 2 },
+    { str: -5, runningThrowSystemUnits: 1 },
+    { str: -24, runningThrowSystemUnits: 0.5 },
+    { str: -30, runningThrowSystemUnits: 0 },
+]);
+
+/**
+ * Running-throw distance per STR, in system units, on a 6E actor. Same shape as
+ * {@link STR_THROW_CASES_5E}.
+ */
+const STR_THROW_CASES_6E = freezeDeep([
+    { str: 105, runningThrowSystemUnits: 168 },
+    { str: 10, runningThrowSystemUnits: 16 },
+    { str: 1, runningThrowSystemUnits: 2 },
+    { str: 0, runningThrowSystemUnits: 0 },
 ]);
 
 /**
@@ -964,214 +980,731 @@ export function registerCharacteristicsPcTests(quench) {
                 }
 
                 describe("STR lift amount", function () {
-                    setQuenchTimeout(this, 20000);
+                    describe("6e actor", function () {
+                        let actor;
 
-                    let actor5e;
-                    let actor6e;
-
-                    before(async function () {
-                        actor5e = await createQuenchActor({
-                            quench: this,
-                            contents: PC_5E_SUPERHERO_SIMPLE_XML,
-                            is5e: true,
-                            actorType: "pc",
+                        before(async function () {
+                            actor = await createQuenchActor({
+                                quench: this,
+                                contents: PC_6E_ZERO_POINT_XML,
+                                is5e: false,
+                                actorType: "pc",
+                            });
                         });
-                        actor6e = await createQuenchActor({
-                            quench: this,
-                            contents: PC_6E_ZERO_POINT_XML,
-                            is5e: false,
-                            actorType: "pc",
+
+                        after(async function () {
+                            await deleteQuenchActor({ quench: this, actor: actor });
+                        });
+
+                        for (const liftCase of STR_LIFT_CASES_6E) {
+                            it(`STR ${liftCase.str} answers ${liftCase.liftKg} kg and prints ${liftCase.liftText}`, async function () {
+                                const details = actor.strDetails(liftCase.str);
+
+                                assert.strictEqual(details.liftKg, liftCase.liftKg);
+                                assert.equal(formatLiftKg(liftCase.liftKg), liftCase.liftText);
+                            });
+                        }
+
+                        for (const throwCase of STR_THROW_CASES_6E) {
+                            it(`STR ${throwCase.str} throws ${throwCase.runningThrowSystemUnits} inches`, async function () {
+                                const details = actor.strDetails(throwCase.str);
+
+                                assert.strictEqual(details.runningThrowSystemUnits, throwCase.runningThrowSystemUnits);
+                            });
+                        }
+                    });
+
+                    describe("5e actor", function () {
+                        let actor;
+
+                        before(async function () {
+                            actor = await createQuenchActor({
+                                quench: this,
+                                contents: PC_5E_SUPERHERO_SIMPLE_XML,
+                                is5e: true,
+                                actorType: "pc",
+                            });
+                        });
+
+                        after(async function () {
+                            await deleteQuenchActor({ quench: this, actor: actor });
+                        });
+
+                        for (const liftCase of STR_LIFT_CASES_5E) {
+                            it(`STR ${liftCase.str} answers ${liftCase.liftKg} kg and prints ${liftCase.liftText}`, async function () {
+                                const details = actor.strDetails(liftCase.str);
+
+                                assert.strictEqual(details.liftKg, liftCase.liftKg);
+                                assert.equal(formatLiftKg(liftCase.liftKg), liftCase.liftText);
+                            });
+                        }
+
+                        for (const throwCase of STR_THROW_CASES_5E) {
+                            it(`STR ${throwCase.str} throws ${throwCase.runningThrowSystemUnits} inches`, async function () {
+                                const details = actor.strDetails(throwCase.str);
+
+                                assert.strictEqual(details.runningThrowSystemUnits, throwCase.runningThrowSystemUnits);
+                            });
+                        }
+                    });
+                });
+
+                describe("Derived strength block", function () {
+                    // The cases above call strDetails with an explicit STR. These read the stored block, so
+                    // they fail when the prepare pass stops writing it or reads a different characteristic.
+
+                    describe("6e actor", function () {
+                        let actor = null;
+
+                        // One upload per test. The rung test writes STR, and a shared actor would carry that write
+                        // into whichever test ran next.
+                        beforeEach(async function () {
+                            actor = await createQuenchActor({
+                                quench: this,
+                                contents: PC_6E_ZERO_POINT_XML,
+                                is5e: false,
+                                actorType: "pc",
+                            });
+                        });
+
+                        afterEach(async function () {
+                            await deleteQuenchActor({ quench: this, actor: actor });
+                        });
+
+                        it("writes the strength block from the STR the actor was built with", function () {
+                            assert.deepEqual(JSON.parse(JSON.stringify(actor.system.strength)), {
+                                liftKg: 100,
+                                liftLbs: 220.46226218487757,
+                                runningThrowSystemUnits: 16,
+                            });
+                        });
+
+                        it("follows STR to the next rung", async function () {
+                            await actor.update({ "system.characteristics.str.value": 13 });
+
+                            assert.deepEqual(JSON.parse(JSON.stringify(actor.system.strength)), {
+                                liftKg: 150,
+                                liftLbs: 330.6933932773164,
+                                runningThrowSystemUnits: 20,
+                            });
+                        });
+
+                        it("never reaches _source", function () {
+                            assert.notProperty(actor._source.system, "strength");
                         });
                     });
 
-                    after(async function () {
-                        await deleteQuenchActor({ quench: this, actor: actor5e });
-                        await deleteQuenchActor({ quench: this, actor: actor6e });
+                    describe("5e actor", function () {
+                        let actor = null;
+
+                        before(async function () {
+                            actor = await createQuenchActor({
+                                quench: this,
+                                contents: PC_5E_SUPERHERO_SIMPLE_XML,
+                                is5e: true,
+                                actorType: "pc",
+                            });
+                        });
+
+                        after(async function () {
+                            await deleteQuenchActor({ quench: this, actor: actor });
+                        });
+
+                        // STR 0 is the rung where the 5e block has to overwrite the zeros the main ladder
+                        // leaves below STR 1. Each test states STR, so neither inherits the other's write.
+                        it("overwrites the ladder zeros at STR 0", async function () {
+                            await actor.update({ "system.characteristics.str.value": 0 });
+
+                            assert.deepEqual(JSON.parse(JSON.stringify(actor.system.strength)), {
+                                liftKg: 25,
+                                liftLbs: 55.11556554621939,
+                                runningThrowSystemUnits: 2,
+                            });
+                        });
+
+                        it("keeps a half system unit on the throw", async function () {
+                            await actor.update({ "system.characteristics.str.value": -24 });
+
+                            assert.deepEqual(JSON.parse(JSON.stringify(actor.system.strength)), {
+                                liftKg: 0.8,
+                                liftLbs: 1.7636980974790206,
+                                runningThrowSystemUnits: 0.5,
+                            });
+                        });
                     });
-
-                    for (const liftCase of STR_LIFT_CASES) {
-                        const edition = liftCase.is5e ? "5e" : "6e";
-
-                        it(`${edition} STR ${liftCase.str} answers ${liftCase.liftKg} kg and prints ${liftCase.liftText}`, async function () {
-                            const details = (liftCase.is5e ? actor5e : actor6e).strDetails(liftCase.str);
-
-                            assert.strictEqual(details.liftKg, liftCase.liftKg);
-                            assert.equal(formatLiftKg(details.liftKg), liftCase.liftText);
-                        });
-                    }
-
-                    for (const throwCase of STR_THROW_CASES) {
-                        const edition = throwCase.is5e ? "5e" : "6e";
-
-                        it(`${edition} STR ${throwCase.str} throws ${throwCase.runningThrowSystemUnits} inches`, async function () {
-                            const details = (throwCase.is5e ? actor5e : actor6e).strDetails(throwCase.str);
-
-                            assert.strictEqual(details.runningThrowSystemUnits, throwCase.runningThrowSystemUnits);
-                        });
-                    }
                 });
 
                 describe("Encumbrance", function () {
-                    setQuenchTimeout(this, 30000);
+                    // The three helpers below take an actor or an effect, so both editions share them.
+                    // Nothing here branches on edition.
+
+                    // A world with the percentage at zero carries nothing, which would fail every case below
+                    // for a reason the case does not control.
+                    let carriedWeightPercentage = null;
+
+                    before(async function () {
+                        carriedWeightPercentage = await getAndSetGameSetting("equipmentWeightPercentage", 100);
+                    });
+
+                    after(async function () {
+                        await getAndSetGameSetting("equipmentWeightPercentage", carriedWeightPercentage);
+                    });
 
                     /**
-                     * Carried percentage bands and the penalties the rule answers, one row per band.
+                     * Read the penalty one characteristic takes from the effect.
                      *
-                     * `pct` drives the test title only; each test recomputes nothing. `weightLbs` is what the
-                     * equipment holds, because the world stores equipment weight in pounds and converts it to
-                     * kilograms. Percentages keep clear of a band edge, so the world's
-                     * `equipmentWeightPercentage` setting may drift a few points without changing a band.
+                     * @param {object} effect Effect to read.
+                     * @param {string} key Characteristic path, for example `"system.characteristics.running.max"`.
+                     *
+                     * @returns {number|undefined} The penalty, or undefined when the effect leaves that
+                     *                               characteristic alone.
                      */
-                    const BAND_CASES = freezeDeep([
-                        { weightLbs: 33, pct: 15, dcvDex: -1, move: 0, name: "Encumbered 15%" },
-                        { weightLbs: 265, pct: 120, dcvDex: -5, move: -16, name: "Encumbered 120%" },
-                    ]);
-
-                    /**
-                     * Return the encumbrance effect on an actor, or undefined.
-                     *
-                     * @param {HeroSystem6eActor} actor Actor to read.
-                     *
-                     * @returns {object|undefined} The effect flagged as encumbrance.
-                     */
-                    function encumbranceEffect(actor) {
-                        return actor.effects.find((effect) => effect.flags?.[game.system.id]?.encumbrance);
+                    function penaltyValue(effect, key) {
+                        return effect.system.changes.find((change) => change.key === key)?.value;
                     }
 
                     /**
-                     * Read one ADD value off the encumbrance effect.
+                     * State the whole penalty an effect puts on the actor, as one comparable list.
+                     *
+                     * This answers "what does carrying this load cost the actor?" in a single value. Core keeps
+                     * its changes in emission order, which is not a contract the test should pin, so the list is
+                     * sorted. Naming each penalty also points at the one that differs in a failure message.
                      *
                      * @param {object} effect Effect to read.
-                     * @param {string} key Change key, for example `"system.characteristics.running.max"`.
                      *
-                     * @returns {number|undefined} The change value.
+                     * @returns {string[]} One `key=value` label per penalty the effect applies.
                      */
-                    function changeValue(effect, key) {
-                        return effect.system.changes.find((change) => change.key === key)?.value;
+                    function appliedPenalties(effect) {
+                        return effect.system.changes.map((change) => `${change.key}=${change.value}`).sort();
                     }
 
                     /**
                      * Add carried equipment to an actor.
                      *
-                     * The XMLID is not optional: HeroItem#_preCreate rejects an item without one and
-                     * `createEmbeddedDocuments` then answers an empty array.
-                     *
                      * @param {HeroSystem6eActor} actor Actor to carry it.
-                     * @param {string} name Item name.
+                     * @param {string} name Item name, as a player reads it.
                      * @param {number} weightLbs Pounds the item weighs.
                      *
                      * @returns {Promise<HeroSystem6eItem>} The created item.
                      */
                     async function addCarriedWeight(actor, name, weightLbs) {
-                        const [item] = await actor.createEmbeddedDocuments("Item", [
+                        const chunk = `
+                            <EQUIPMENT>
+                                <POWER XMLID="EGOATTACK" ID="1709342586861" BASECOST="0.0" LEVELS="1"
+                                    ALIAS="Ego Attack" POSITION="17" MULTIPLIER="1.0" GRAPHIC="Burst"
+                                    COLOR="255 255 255" SFX="Default" SHOW_ACTIVE_COST="Yes"
+                                    INCLUDE_NOTES_IN_PRINTOUT="Yes" NAME="${name}" USESTANDARDEFFECT="No"
+                                    QUANTITY="1" AFFECTS_PRIMARY="No" AFFECTS_TOTAL="Yes" PRICE="0.0"
+                                    WEIGHT="${weightLbs}" CARRIED="Yes"/>
+                            </EQUIPMENT>
+                        `;
+
+                        return HeroSystem6eItem.create(HeroSystem6eItem.itemDataFromXml(chunk, actor), {
+                            parent: actor,
+                        });
+                    }
+
+                    /**
+                     * Wait until the derived encumbrance penalty is present on the actor.
+                     *
+                     * The penalty is derived during data preparation, so it appears when the item write lands.
+                     * The wait covers that round trip and nothing else.
+                     *
+                     * @param {HeroSystem6eActor} actor Actor to read.
+                     */
+                    async function waitForEncumbranceEffect(actor) {
+                        await waitUntil(() => Boolean(actor.getEncumbrancePenaltyEffects()[0]), 5000);
+                    }
+
+                    describe("6e actor", function () {
+                        /**
+                         * The penalties each carried percentage puts on this actor.
+                         *
+                         * Movement values are metres, because a 6e system unit is one metre.
+                         */
+                        const PENALTY_CASES = freezeDeep([
                             {
-                                name: name,
-                                type: "equipment",
-                                system: { XMLID: "AID", WEIGHT: weightLbs, CARRIED: true },
+                                weightLbs: 33,
+                                pct: 15,
+                                dcvPenalty: -1,
+                                name: "Encumbered 15%",
+                                penalties: ["system.characteristics.dcv.max=-1", "system.penalties.dexRoll=-1"],
+                            },
+                            {
+                                weightLbs: 265,
+                                pct: 120,
+                                dcvPenalty: 0,
+                                overCapacity: true,
+                                name: "Over Encumbered",
+                                penalties: [
+                                    "system.characteristics.dcv.max=0",
+                                    "system.characteristics.flight.max=0",
+                                    "system.characteristics.leaping.max=0",
+                                    "system.characteristics.running.max=0",
+                                    "system.characteristics.swimming.max=0",
+                                    "system.characteristics.swinging.max=0",
+                                    "system.characteristics.teleportation.max=0",
+                                    "system.characteristics.tunneling.max=0",
+                                    "system.penalties.dexRoll=-5",
+                                ],
                             },
                         ]);
 
-                        return item;
-                    }
+                        let actor;
 
-                    let actor6e;
-                    let actor5e;
-
-                    beforeEach(async function () {
-                        actor6e = await createQuenchActor({
-                            quench: this,
-                            contents: PC_6E_ZERO_POINT_XML,
-                            is5e: false,
-                            actorType: "pc",
+                        beforeEach(async function () {
+                            actor = await createQuenchActor({
+                                quench: this,
+                                contents: PC_6E_ZERO_POINT_XML,
+                                is5e: false,
+                                actorType: "pc",
+                            });
                         });
-                        actor5e = await createQuenchActor({
-                            quench: this,
-                            contents: PC_5E_SUPERHERO_SIMPLE_XML,
-                            is5e: true,
-                            actorType: "pc",
+
+                        afterEach(async function () {
+                            await deleteQuenchActor({ quench: this, actor: actor });
+                        });
+
+                        it("lifts 100 kg, the capacity the weights below assume", async function () {
+                            assert.strictEqual(actor.strDetails(actor.getCharacteristic("str").value).liftKg, 100);
+                        });
+
+                        it("stores carried weight in both units", async function () {
+                            await addCarriedWeight(actor, "Anvil", 50);
+
+                            assert.strictEqual(actor.system.encumbrance.carriedWeightLbs, 50);
+                            assert.closeTo(actor.system.encumbrance.carriedMassKg, 22.6796185, 1e-9);
+                        });
+
+                        it("the encumbrance effect tracks equipment the game updates", async function () {
+                            const item = await addCarriedWeight(actor, "Backpack", 265);
+
+                            // Equipment writes reach the penalty through HeroItem#_onUpdate, which does not await.
+                            await item.update({ "system.CARRIED": false });
+                            await item.update({ "system.CARRIED": true });
+                            await waitUntil(() => Boolean(actor.getEncumbrancePenaltyEffects()[0]), 5000);
+
+                            assert.equal(
+                                actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dcvPenalty,
+                                0,
+                            );
+
+                            assert.equal(
+                                actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dexRollPenalty,
+                                -5,
+                            );
+                        });
+
+                        it("carried gear under 10 percent of the lift sets nothing", async function () {
+                            await addCarriedWeight(actor, "Knife", 11);
+
+                            // The derived block reporting the mass proves the write landed, so the missing effect
+                            // below is a claim about the band and not about a write that never arrived.
+                            await waitUntil(() => actor.system.encumbrance.carriedMassKg > 0, 5000);
+
+                            assert.isUndefined(actor.getEncumbrancePenaltyEffects()[0]);
+                        });
+
+                        it("dropping the gear deletes the encumbrance effect", async function () {
+                            const item = await addCarriedWeight(actor, "Anvil", 265);
+                            await waitForEncumbranceEffect(actor);
+                            assert.exists(actor.getEncumbrancePenaltyEffects()[0]);
+
+                            // The actor item hook calls the penalty and does not await, so wait for that run.
+                            await item.update({ "system.CARRIED": false });
+                            await waitUntil(() => actor.getEncumbrancePenaltyEffects()[0] === undefined, 5000);
+
+                            assert.isUndefined(actor.getEncumbrancePenaltyEffects()[0]);
+                        });
+
+                        // The two cases below set up through an item write only, with no prepareData call.
+                        // A test that prepares by hand proves the derivation works, not that a write triggers it.
+                        it("creating carried gear applies the encumbrance effect", async function () {
+                            await addCarriedWeight(actor, "Load Block", 265);
+
+                            await waitUntil(() => Boolean(actor.getEncumbrancePenaltyEffects()[0]), 5000);
+
+                            assert.equal(
+                                actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dcvPenalty,
+                                0,
+                                "creating carried gear left no encumbrance effect behind",
+                            );
+                        });
+
+                        it("deleting carried gear deletes the encumbrance effect", async function () {
+                            const item = await addCarriedWeight(actor, "Load Block", 265);
+
+                            await waitForEncumbranceEffect(actor);
+                            assert.exists(actor.getEncumbrancePenaltyEffects()[0]);
+
+                            await item.delete();
+
+                            await waitUntil(() => actor.getEncumbrancePenaltyEffects()[0] === undefined, 5000);
+
+                            assert.isUndefined(
+                                actor.getEncumbrancePenaltyEffects()[0],
+                                "deleting the carried gear left the encumbrance effect in place",
+                            );
+                        });
+
+                        for (const penaltyCase of PENALTY_CASES) {
+                            it(`${penaltyCase.pct} percent of a 100 kg lift answers DCV ${penaltyCase.dcvPenalty} and ${penaltyCase.penalties.length - 1} movement penalties`, async function () {
+                                await addCarriedWeight(actor, `Load ${penaltyCase.weightLbs}lb`, penaltyCase.weightLbs);
+                                await waitForEncumbranceEffect(actor);
+
+                                const effect = actor.getEncumbrancePenaltyEffects()[0];
+
+                                assert.equal(effect?.name, penaltyCase.name);
+                                assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, penaltyCase.dcvPenalty);
+                                assert.deepEqual(appliedPenalties(effect), penaltyCase.penalties);
+
+                                assert.equal(
+                                    actor.system.encumbrance.percent,
+                                    penaltyCase.pct,
+                                    `the block reported ${actor.system.encumbrance.percent} percent of capacity`,
+                                );
+
+                                if (penaltyCase.overCapacity) {
+                                    // The change rows say 0. Only the resulting characteristics prove the mode is
+                                    // OVERRIDE and not an addition of nothing.
+                                    assert.equal(getCharacteristicMaxFromActor(actor, "DCV"), 0);
+                                    assert.equal(getCharacteristicMaxFromActor(actor, "RUNNING"), 0);
+                                }
+
+                                // The DEX roll penalty rides system.penalties.dexRoll. It has no claim on the DEX
+                                // characteristic (but we had a bug that added one).
+                                assert.isUndefined(penaltyValue(effect, "system.characteristics.dex.max"));
+                            });
+                        }
+
+                        it("a low lift capacity answers a proportional penalty, not the maximum penalty", async function () {
+                            await actor.update({ "system.characteristics.str.value": 1 });
+                            await addCarriedWeight(actor, "Bedroll", 7);
+                            await waitForEncumbranceEffect(actor);
+
+                            const effect = actor.getEncumbrancePenaltyEffects()[0];
+
+                            // STR 1 is the smallest lift a 6e actor can have: 8 kg. So 7 lb is 40 percent of
+                            // capacity. The metres lost double as the percent rises: 0, -2, -4, -8, -16 at
+                            // 10, 25, 50, 75, 90 percent, and a 6e system unit is one metre.
+                            assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, -2);
+                            assert.equal(penaltyValue(effect, "system.characteristics.running.max"), -2);
+                        });
+
+                        it("an actor that lifts nothing is heavily encumbered by one pound", async function () {
+                            await actor.update({ "system.characteristics.str.value": -26 });
+                            await addCarriedWeight(actor, "Coin purse", 1);
+                            await waitForEncumbranceEffect(actor);
+
+                            const effect = actor.getEncumbrancePenaltyEffects()[0];
+
+                            // A 6e actor at STR -26 lifts 0 kg, so a carried load has no capacity to measure
+                            // against and answers Infinity percent. That is above capacity, so the effect sets
+                            // DCV and running to 0.
+                            assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, 0);
+                            assert.equal(penaltyValue(effect, "system.characteristics.running.max"), 0);
+                        });
+
+                        it("an actor that lifts nothing is at 100 percent while carrying nothing", async function () {
+                            await actor.update({ "system.characteristics.str.value": -26 });
+                            await waitForEncumbranceEffect(actor);
+
+                            const effect = actor.getEncumbrancePenaltyEffects()[0];
+
+                            // No load against no capacity is the interpreted 100 percent case, and 100 percent
+                            // is not above capacity, so the actor takes the 90 band with nothing carried. The 16
+                            // metre penalty lands as -16, because a 6e system unit is one metre.
+                            assert.equal(actor.system.encumbrance.percent, 100);
+                            assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, -5);
+                            assert.equal(penaltyValue(effect, "system.characteristics.running.max"), -16);
+                        });
+
+                        it("carrying 15 percent sets the lightly encumbered status", async function () {
+                            // addCarriedWeight takes pounds: 33 lb is 15.0 kg against the fixture's 100 kg lift.
+                            await addCarriedWeight(actor, "Anvil", 33);
+                            await waitForEncumbranceEffect(actor);
+
+                            assert.isTrue(actor.statuses.has("lightlyEncumbered"));
+
+                            for (const statusId of ENCUMBERED_STATUS_IDS) {
+                                if (statusId !== "lightlyEncumbered") {
+                                    assert.isFalse(actor.statuses.has(statusId));
+                                }
+                            }
+                        });
+
+                        it("carrying half the lift sets the heavily encumbered status", async function () {
+                            // 111 lb is 50.3 kg, just past half the 100 kg lift.
+                            await addCarriedWeight(actor, "Barbell Rack", 111);
+                            await waitForEncumbranceEffect(actor);
+
+                            assert.isTrue(actor.statuses.has("heavilyEncumbered"));
+                        });
+
+                        it("a load past capacity sets overloaded and drops the band status", async function () {
+                            // Pounds again: 33 lb is 15.0 kg, and the second item's 265 lb makes 135.2 kg
+                            // against the 100 kg lift.
+                            await addCarriedWeight(actor, "Crate", 33);
+                            await waitForEncumbranceEffect(actor);
+                            assert.isTrue(actor.statuses.has("lightlyEncumbered"));
+
+                            await addCarriedWeight(actor, "Engine Block", 265);
+
+                            // waitUntil answers false on timeout and throws nothing, so wait for the swap
+                            // to either id and let the assertion name the one the rule must answer.
+                            await waitUntil(
+                                () => actor.statuses.has("overloaded") || actor.statuses.has("nearlyOverloaded"),
+                                5000,
+                            );
+
+                            assert.isTrue(actor.statuses.has("overloaded"));
+                            assert.isFalse(actor.statuses.has("lightlyEncumbered"));
+                        });
+
+                        it("the summary states the percent carried", async function () {
+                            // 33 lb is 15.0 kg against the fixture's 100 kg lift.
+                            await addCarriedWeight(actor, "Anvil", 33);
+                            await waitUntil(() => actor.system.encumbrance.percent === 15, 5000);
+
+                            assert.strictEqual(actor.encumbranceSummaryForDisplay, "15% Encumbered");
+                        });
+
+                        it("the summary says Over Encumbered when a load has no bound", async function () {
+                            // 1 lb against a lift that STR -26 answers as zero.
+                            await actor.update({ "system.characteristics.str.value": -26 });
+                            await addCarriedWeight(actor, "Coin purse", 1);
+                            await waitUntil(() => actor.system.encumbrance.carriedMassKg > 0, 5000);
+
+                            assert.strictEqual(actor.encumbranceSummaryForDisplay, "Over Encumbered");
+                        });
+
+                        describe("With the equipment weight percentage at zero", function () {
+                            let originalPercentage = null;
+
+                            before(async function () {
+                                originalPercentage = await getAndSetGameSetting("equipmentWeightPercentage", 0);
+                            });
+
+                            after(async function () {
+                                await getAndSetGameSetting("equipmentWeightPercentage", originalPercentage);
+                            });
+
+                            it("the summary hides itself when the setting carries nothing", async function () {
+                                await addCarriedWeight(actor, "Anvil", 33);
+
+                                assert.strictEqual(actor.encumbranceSummaryForDisplay, "");
+                            });
+
+                            it("the derivation builds nothing when the setting carries nothing", async function () {
+                                // Zero lift capacity is the load the rule can still see at zero: 0 of 0 answers
+                                // 100 percent, which is the 90 band.
+                                await actor.update({ "system.characteristics.str.value": -26 });
+                                await addCarriedWeight(actor, "Coin purse", 1);
+
+                                assert.isEmpty(
+                                    actor.getEncumbrancePenaltyEffects(),
+                                    "the derivation charged a band while the setting carries nothing",
+                                );
+                            });
                         });
                     });
 
-                    afterEach(async function () {
-                        await deleteQuenchActor({ quench: this, actor: actor6e });
-                        await deleteQuenchActor({ quench: this, actor: actor5e });
-                    });
+                    describe("5e actor", function () {
+                        /**
+                         * The penalties the same carried percentages put on this actor.
+                         *
+                         * Movement values are inches, so each one is half the 6e figure. DCV carries no unit, so
+                         * the DCV rows match the 6e table.
+                         */
+                        const PENALTY_CASES = freezeDeep([
+                            {
+                                weightLbs: 33,
+                                pct: 15,
+                                dcvPenalty: -1,
+                                name: "Encumbered 15%",
+                                penalties: ["system.characteristics.dcv.max=-1", "system.penalties.dexRoll=-1"],
+                            },
+                            {
+                                weightLbs: 265,
+                                pct: 120,
+                                dcvPenalty: 0,
+                                overCapacity: true,
+                                name: "Over Encumbered",
+                                penalties: [
+                                    "system.characteristics.dcv.max=0",
+                                    "system.characteristics.flight.max=0",
+                                    "system.characteristics.leaping.max=0",
+                                    "system.characteristics.running.max=0",
+                                    "system.characteristics.swimming.max=0",
+                                    "system.characteristics.swinging.max=0",
+                                    "system.characteristics.teleportation.max=0",
+                                    "system.characteristics.tunneling.max=0",
+                                    "system.penalties.dexRoll=-5",
+                                ],
+                            },
+                        ]);
 
-                    it("both fixtures lift 100 kg, the capacity the weights below assume", async function () {
-                        assert.strictEqual(actor6e.strDetails(actor6e.getCharacteristic("str").value).liftKg, 100);
-                        assert.strictEqual(actor5e.strDetails(actor5e.getCharacteristic("str").value).liftKg, 100);
-                    });
+                        let actor;
 
-                    it("the encumbrance effect tracks equipment the game updates", async function () {
-                        const item = await addCarriedWeight(actor6e, "Backpack", 265);
-
-                        // Equipment writes reach the penalty through HeroItem#_onUpdate, which does not await.
-                        await item.update({ "system.CARRIED": false });
-                        await item.update({ "system.CARRIED": true });
-                        await waitUntil(() => Boolean(encumbranceEffect(actor6e)), 5000);
-
-                        assert.equal(encumbranceEffect(actor6e)?.flags?.[game.system.id]?.dcvDex, -5);
-                    });
-
-                    it("carried gear under 10 percent of the lift sets nothing", async function () {
-                        await addCarriedWeight(actor6e, "Knife", 11);
-                        await actor6e.applyEncumbrancePenalty();
-
-                        assert.isUndefined(encumbranceEffect(actor6e));
-                    });
-
-                    for (const bandCase of BAND_CASES) {
-                        it(`${bandCase.pct} percent of a 100 kg lift answers DCV ${bandCase.dcvDex} and running ${bandCase.move} inches`, async function () {
-                            await addCarriedWeight(actor6e, `Load ${bandCase.weightLbs}lb`, bandCase.weightLbs);
-                            await actor6e.applyEncumbrancePenalty();
-
-                            const effect = encumbranceEffect(actor6e);
-
-                            assert.equal(effect?.name, bandCase.name);
-                            assert.equal(effect?.flags?.[game.system.id]?.dcvDex, bandCase.dcvDex);
-                            assert.equal(changeValue(effect, "system.characteristics.dcv.max"), bandCase.dcvDex);
-                            assert.equal(changeValue(effect, "system.characteristics.dex.max"), bandCase.dcvDex);
-                            assert.equal(changeValue(effect, "system.characteristics.running.max"), bandCase.move);
+                        beforeEach(async function () {
+                            actor = await createQuenchActor({
+                                quench: this,
+                                contents: PC_5E_SUPERHERO_SIMPLE_XML,
+                                is5e: true,
+                                actorType: "pc",
+                            });
                         });
-                    }
 
-                    it("STR -5 carries 5 kg in the 40 percent band, not the 100 percent band", async function () {
-                        await actor5e.update({ "system.characteristics.str.value": -5 });
-                        await addCarriedWeight(actor5e, "Bedroll", 11);
-                        await actor5e.applyEncumbrancePenalty();
+                        afterEach(async function () {
+                            await deleteQuenchActor({ quench: this, actor: actor });
+                        });
 
-                        const effect = encumbranceEffect(actor5e);
+                        it("lifts 100 kg, the capacity the weights below assume", async function () {
+                            assert.strictEqual(actor.strDetails(actor.getCharacteristic("str").value).liftKg, 100);
+                        });
 
-                        // Running loss doubles per band: 0, -2, -4, -8, -16 at 10, 25, 50, 75, 90 percent.
-                        assert.equal(effect?.flags?.[game.system.id]?.dcvDex, -2);
-                        assert.equal(changeValue(effect, "system.characteristics.running.max"), -2);
-                    });
+                        it("the encumbrance effect tracks equipment the game updates", async function () {
+                            const item = await addCarriedWeight(actor, "Backpack", 265);
 
-                    it("an actor that lifts nothing is heavily encumbered by one pound", async function () {
-                        await actor5e.update({ "system.characteristics.str.value": -26 });
-                        await addCarriedWeight(actor5e, "Coin purse", 1);
-                        await actor5e.applyEncumbrancePenalty();
+                            // Equipment writes reach the penalty through HeroItem#_onUpdate, which does not await.
+                            await item.update({ "system.CARRIED": false });
+                            await item.update({ "system.CARRIED": true });
+                            await waitUntil(() => Boolean(actor.getEncumbrancePenaltyEffects()[0]), 5000);
 
-                        assert.equal(encumbranceEffect(actor5e)?.flags?.[game.system.id]?.dcvDex, -5);
-                    });
+                            assert.equal(
+                                actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dcvPenalty,
+                                0,
+                            );
 
-                    it("an actor that lifts nothing and carries nothing sets nothing", async function () {
-                        await actor5e.update({ "system.characteristics.str.value": -26 });
-                        await actor5e.applyEncumbrancePenalty();
+                            assert.equal(
+                                actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dexRollPenalty,
+                                -5,
+                            );
+                        });
 
-                        assert.isUndefined(encumbranceEffect(actor5e));
-                    });
+                        it("carried gear under 10 percent of the lift sets nothing", async function () {
+                            await addCarriedWeight(actor, "Knife", 11);
 
-                    it("dropping the gear deletes the encumbrance effect", async function () {
-                        const item = await addCarriedWeight(actor6e, "Anvil", 265);
-                        await actor6e.applyEncumbrancePenalty();
-                        assert.exists(encumbranceEffect(actor6e));
+                            // The derived block reporting the mass proves the write landed, so the missing effect
+                            // below is a claim about the band and not about a write that never arrived.
+                            await waitUntil(() => actor.system.encumbrance.carriedMassKg > 0, 5000);
 
-                        // HeroItem#_onUpdate calls the penalty itself and does not await, so wait for that run.
-                        await item.update({ "system.CARRIED": false });
-                        await waitUntil(() => encumbranceEffect(actor6e) === undefined, 5000);
+                            assert.isUndefined(actor.getEncumbrancePenaltyEffects()[0]);
+                        });
 
-                        assert.isUndefined(encumbranceEffect(actor6e));
+                        it("dropping the gear deletes the encumbrance effect", async function () {
+                            const item = await addCarriedWeight(actor, "Anvil", 265);
+                            await waitForEncumbranceEffect(actor);
+                            assert.exists(actor.getEncumbrancePenaltyEffects()[0]);
+
+                            // The actor item hook calls the penalty and does not await, so wait for that run.
+                            await item.update({ "system.CARRIED": false });
+                            await waitUntil(() => actor.getEncumbrancePenaltyEffects()[0] === undefined, 5000);
+
+                            assert.isUndefined(actor.getEncumbrancePenaltyEffects()[0]);
+                        });
+
+                        // The two cases below set up through an item write only, with no prepareData call.
+                        // A test that prepares by hand proves the derivation works, not that a write triggers it.
+                        it("creating carried gear applies the encumbrance effect", async function () {
+                            await addCarriedWeight(actor, "Load Block", 265);
+
+                            await waitUntil(() => Boolean(actor.getEncumbrancePenaltyEffects()[0]), 5000);
+
+                            assert.equal(
+                                actor.getEncumbrancePenaltyEffects()[0]?.flags?.[game.system.id]?.dcvPenalty,
+                                0,
+                                "creating carried gear left no encumbrance effect behind",
+                            );
+                        });
+
+                        it("deleting carried gear deletes the encumbrance effect", async function () {
+                            const item = await addCarriedWeight(actor, "Load Block", 265);
+
+                            await waitForEncumbranceEffect(actor);
+                            assert.exists(actor.getEncumbrancePenaltyEffects()[0]);
+
+                            await item.delete();
+
+                            await waitUntil(() => actor.getEncumbrancePenaltyEffects()[0] === undefined, 5000);
+
+                            assert.isUndefined(
+                                actor.getEncumbrancePenaltyEffects()[0],
+                                "deleting the carried gear left the encumbrance effect in place",
+                            );
+                        });
+
+                        for (const penaltyCase of PENALTY_CASES) {
+                            it(`${penaltyCase.pct} percent of a 100 kg lift answers DCV ${penaltyCase.dcvPenalty} and ${penaltyCase.penalties.length - 1} movement penalties`, async function () {
+                                await addCarriedWeight(actor, `Load ${penaltyCase.weightLbs}lb`, penaltyCase.weightLbs);
+                                await waitForEncumbranceEffect(actor);
+
+                                const effect = actor.getEncumbrancePenaltyEffects()[0];
+
+                                assert.equal(effect?.name, penaltyCase.name);
+                                assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, penaltyCase.dcvPenalty);
+                                assert.deepEqual(appliedPenalties(effect), penaltyCase.penalties);
+
+                                assert.equal(
+                                    actor.system.encumbrance.percent,
+                                    penaltyCase.pct,
+                                    `the block reported ${actor.system.encumbrance.percent} percent of capacity`,
+                                );
+
+                                if (penaltyCase.overCapacity) {
+                                    // The change rows say 0. Only the resulting characteristics prove the mode is
+                                    // OVERRIDE and not an addition of nothing.
+                                    assert.equal(getCharacteristicMaxFromActor(actor, "DCV"), 0);
+                                    assert.equal(getCharacteristicMaxFromActor(actor, "RUNNING"), 0);
+                                }
+
+                                // The DEX roll penalty rides system.penalties.dexRoll. It has no claim on the DEX
+                                // characteristic (but we had a bug that added one).
+                                assert.isUndefined(penaltyValue(effect, "system.characteristics.dex.max"));
+                            });
+                        }
+
+                        it("a low lift capacity answers a proportional penalty, not the maximum penalty", async function () {
+                            await actor.update({ "system.characteristics.str.value": -5 });
+                            await addCarriedWeight(actor, "Bedroll", 11);
+                            await waitForEncumbranceEffect(actor);
+
+                            const effect = actor.getEncumbrancePenaltyEffects()[0];
+
+                            // A 5e actor at STR -5 still lifts 12.5 kg, so 11 lb is 40 percent of capacity. The
+                            // metres lost double as the percent rises: 0, -2, -4, -8, -16 at 10, 25, 50, 75, 90
+                            // percent. This actor stores inches, so the 2 metre penalty lands as -1.
+                            assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, -2);
+                            assert.equal(penaltyValue(effect, "system.characteristics.running.max"), -1);
+                        });
+
+                        it("an actor that lifts nothing is heavily encumbered by one pound", async function () {
+                            await actor.update({ "system.characteristics.str.value": -26 });
+                            await addCarriedWeight(actor, "Coin purse", 1);
+                            await waitForEncumbranceEffect(actor);
+
+                            const effect = actor.getEncumbrancePenaltyEffects()[0];
+
+                            // A 5e actor lifts nothing only below STR -25, where its lift table ends. A carried
+                            // load then has no capacity to measure against and answers Infinity percent. That is
+                            // above capacity, so the effect sets DCV and running to 0.
+                            assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, 0);
+                            assert.equal(penaltyValue(effect, "system.characteristics.running.max"), 0);
+                        });
+
+                        it("an actor that lifts nothing is at 100 percent while carrying nothing", async function () {
+                            await actor.update({ "system.characteristics.str.value": -26 });
+                            await waitForEncumbranceEffect(actor);
+
+                            const effect = actor.getEncumbrancePenaltyEffects()[0];
+
+                            // No load against no capacity is the interpreted 100 percent case, and 100 percent
+                            // is not above capacity, so the actor takes the 90 band with nothing carried. The 16
+                            // metre penalty lands as -8 inches.
+                            assert.equal(actor.system.encumbrance.percent, 100);
+                            assert.equal(effect?.flags?.[game.system.id]?.dcvPenalty, -5);
+                            assert.equal(penaltyValue(effect, "system.characteristics.running.max"), -8);
+                        });
                     });
                 });
             });
